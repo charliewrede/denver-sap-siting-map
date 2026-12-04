@@ -343,8 +343,8 @@ map.on('zoomend', resize); resize();
 
 // existing SAPs + half-mile rings
 const saps = L.layerGroup(D.saps.features.map(f=>{
-  const [x,y]=f.geometry.coordinates, p=f.properties, short=p.name.replace(/\s*\(.*\)/,'');
-  return L.marker([y,x], {pane:'saps', icon:L.divIcon({className:'', html:`<div class="saplbl"><i>+</i><b>${esc(short)}</b></div>`, iconSize:[24,24], iconAnchor:[12,12]})})
+  const [x,y]=f.geometry.coordinates, p=f.properties;
+  return L.marker([y,x], {pane:'saps', icon:L.divIcon({className:'', html:`<div class="saplbl"><i>+</i></div>`, iconSize:[24,24], iconAnchor:[12,12]})})
     .bindPopup(card('#be185d', 'Existing syringe program', [['Name', esc(p.name)], ['Address', esc(p.address)]], esc(p.note)), POP);
 })).addTo(map);
 const rings = L.layerGroup(D.saps.features.map(f=>{const [x,y]=f.geometry.coordinates;
