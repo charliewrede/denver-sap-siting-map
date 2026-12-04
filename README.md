@@ -12,8 +12,8 @@ then filters it by zoning and breaks the results down by City Council district.
 
 The pipeline is written in **Python (GeoPandas / Shapely)**. It pulls 12 live public datasets,
 runs the buffer and overlay analysis in a projected coordinate system measured in feet, and
-publishes an interactive **Leaflet + Turf.js** web map where anyone can search an address or
-click the map for an instant verdict.
+publishes an interactive **Leaflet + Turf.js** web map: hover over any spot for a pop-up
+explaining it, or search an address for a full verdict.
 
 > **Status:** preliminary screen, not a legal determination. Denver's Community Planning &
 > Development (CPD) department makes the official distance measurement and zoning call.
@@ -47,16 +47,21 @@ Candidate land by City Council district:
 | 10 | 368 | 138 | 13.4% |
 | 11 | 1,858 | 1,150 | 5.6% |
 
-As a sanity check, the Harm Reduction Action Center's site at 112 E 8th Ave falls inside the
-off-limits zone. That is consistent with the Board of Public Health variance it needed in 2025.
+**Why the existing programs aren't in candidate areas:** the Harm Reduction Action Center
+(112 E 8th Ave) is 554 ft from a school and operates under a 2025 Board of Public Health
+variance, which the map correctly shows as off-limits. Access Point (936 E 18th Ave) clears the
+1,000 ft rule but is zoned G-RO-5 (Residential Office), a district this screen marks as
+"possible" pending CPD. That a program operates there suggests CPD may allow the use in
+Residential Office zoning.
 
 ## What the map does
 
-- **Check any location:** search an address (Esri geocoder) or click the map. A result card shows the verdict, the nearest school or childcare center and its distance in feet, the zone district, the council district, and the distance to the nearest existing program. A 1,000 ft circle and a measured line are drawn on the map.
+- **Hover pop-ups on everything:** candidate and possible areas show their size, zone districts, council district and distance to the nearest existing program. Off-limits land names the school or childcare center that blocks it and the distance in feet. Unshaded land shows its zone district. Every school, childcare center and program dot shows its details.
+- **Address check:** search an address (Esri geocoder) for a result card with the verdict, nearest school or center, distance, zone district and council district, plus a 1,000 ft circle and a measured line on the map.
 - **Layer panel with built-in definitions:** every layer has an ⓘ explaining *what it is* and *why it matters*.
 - **City Council district table:** sortable, with click-to-zoom.
 - **Three basemaps** (light, streets, satellite). Everything outside Denver is dimmed.
-- **Shareable links:** `#check=39.7214,-104.9876` opens a specific location and `#district=9` opens a district.
+- **Shareable links:** `#check=39.7214,-104.9876` opens a location check and `#district=9` opens a district.
 - **Downloads:** all results as GeoJSON / CSV, plus a static PNG map.
 - **Works on phones:** the sidebar becomes a slide-over panel.
 
@@ -99,7 +104,7 @@ python denver_sap_buffer.py            # downloads data on first run (~14 MB), b
 python denver_sap_buffer.py --refresh  # force a fresh download of every source
 
 python tests/verify_outputs.py         # data / geometry verification (22 checks)
-python tests/browser_test.py           # headless-Chrome UI + 400-point stress test
+python tests/browser_test.py           # headless-Chrome UI, hover and 400-point stress tests
 ```
 
 Open `docs/index.html` in a browser, or serve it with `python -m http.server -d docs` and

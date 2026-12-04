@@ -117,6 +117,20 @@
   .saplbl b{background:rgba(255,255,255,.92);padding:1px 6px;border-radius:5px;font-size:11.5px;color:#831843;box-shadow:0 1px 3px rgba(0,0,0,.2)}
   .pin{width:18px;height:18px;border-radius:50% 50% 50% 0;background:var(--ink);transform:rotate(-45deg);border:3px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.4)}
   .leaflet-tooltip-pane{z-index:660}
+  .leaflet-points-pane > svg{pointer-events:none}
+  .leaflet-points-pane > svg path.leaflet-interactive{pointer-events:auto;cursor:default}
+  .leaflet-polys-pane canvas.leaflet-interactive{cursor:default}
+  .leaflet-tooltip.htip{padding:0;border:0;border-radius:10px;background:#fff;box-shadow:0 6px 22px rgba(15,23,42,.22);white-space:normal;width:270px;font:inherit;color:var(--ink)}
+  .leaflet-tooltip.htip:before{border-top-color:#fff}
+  .hc{border-radius:10px;overflow:hidden}
+  .hh{color:#fff;font-weight:700;font-size:13px;padding:7px 11px}
+  .hb{padding:6px 11px 8px}
+  .hr{display:flex;justify-content:space-between;gap:10px;padding:4px 0;border-bottom:1px dashed #eef2f7;font-size:12.5px}
+  .hr:last-of-type{border-bottom:0}
+  .hr span{color:var(--muted);flex:none;max-width:45%}
+  .hr b{font-weight:600;text-align:right}
+  .hb .mut{font-weight:400;color:var(--muted)}
+  .hf{margin-top:5px;font-size:11.5px;color:var(--ink2);line-height:1.35}
   .distlbl{background:var(--ink);color:#fff;border:0;border-radius:6px;font-weight:700;font-size:11.5px;padding:2px 7px;box-shadow:none}
   .distlbl:before{display:none}
   .leaflet-popup-content{margin:10px 12px;font-size:13px;line-height:1.4}
@@ -144,13 +158,13 @@
     </header>
 
     <section>
-      <h2>Check a location</h2>
+      <h2>Check an address</h2>
       <div class="search">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
         <input id="q" type="text" placeholder="Search a Denver address…" autocomplete="off">
         <div class="sugg" id="sugg"></div>
       </div>
-      <div class="hint">…or click anywhere on the map.</div>
+      <div class="hint">Or just hover over anything on the map for details.</div>
       <div id="result"></div>
     </section>
 
@@ -225,11 +239,15 @@ const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt
 const map = L.map('map', {zoomControl:false, minZoom:10, maxZoom:19}).setView([39.735,-104.96], 12);
 L.control.zoom({position:'topright'}).addTo(map);
 L.control.scale({position:'bottomright', imperial:true, metric:false}).addTo(map);
+// Pane stack. Only 'polys' (one canvas) and 'points'/'saps' (SVG) take the mouse; every other
+// pane is pointer-events:none so it can't swallow hover events meant for the layers below it.
 [['mask',350],['polys',400],['lines',430],['labels',460],['points',500],['dlabels',560],['saps',600],['check',620]].forEach(([n,z])=>{
-  const p = map.createPane(n); p.style.zIndex = z; if(n==='labels'||n==='dlabels') p.style.pointerEvents='none';
+  const p = map.createPane(n); p.style.zIndex = z;
+  if(['mask','lines','labels','dlabels','check'].includes(n)) p.style.pointerEvents='none';
 });
-const cv = n => L.canvas({pane:n, padding:.5});
-const polyR = cv('polys'), lineR = cv('lines'), ptR = cv('points');
+const polyR = L.canvas({pane:'polys', padding:.5, tolerance:0});
+const lineR = L.canvas({pane:'lines', padding:.5});
+const ptR   = L.svg({pane:'points'});
 
 /* ------------------------------------------------------------------ basemaps */
 const esri = p => `https://server.arcgisonline.com/ArcGIS/rest/services/${p}/MapServer/tile/{z}/{y}/{x}`;
@@ -250,23 +268,27 @@ document.querySelectorAll('#basemaps button').forEach(b=>b.onclick=()=>{
   maskLayer.setStyle({fillColor: curBase==='imagery' ? '#0f172a' : '#ffffff', fillOpacity: curBase==='imagery' ? .55 : .6});
 });
 
+const TIP_PT = {className:'htip', direction:'top', offset:[0,-6], opacity:1};
 /* ------------------------------------------------------------------ data layers */
 const maskLayer = L.geoJSON(D.mask, {pane:'mask', interactive:false,
   style:{stroke:false, fillColor:'#ffffff', fillOpacity:.6}}).addTo(map);
 const boundary = L.geoJSON(D.denver, {pane:'lines', renderer:lineR, interactive:false,
   style:{color:'#0f172a', weight:2.5, fill:false}}).addTo(map);
 
-const excl = L.geoJSON(D.exclusion, {renderer:polyR, interactive:false,
+// invisible Denver fill at the very bottom of the polygon canvas: catches hovers over
+// unshaded land (clear of 1,000 ft but wrong zoning)
+const denverFill = L.geoJSON(D.denver, {renderer:polyR, style:{stroke:false, fillColor:'#000', fillOpacity:0}}).addTo(map);
+const excl = L.geoJSON(D.exclusion, {renderer:polyR,
   style:{color:'#dc2626', weight:.8, opacity:.55, fillColor:'#ef4444', fillOpacity:.22}});
-const elig = L.geoJSON(D.eligible, {renderer:polyR, interactive:false,
-  style:{color:'#047857', weight:1, opacity:.9, fillColor:'#10b981', fillOpacity:.5}});
-const rev = L.geoJSON(D.review, {renderer:polyR, interactive:false,
-  style:{color:'#d97706', weight:1, opacity:.85, dashArray:'3 3', fillColor:'#fbbf24', fillOpacity:.42}});
+const ELIG_STYLE = {color:'#047857', weight:1, opacity:.9, fillColor:'#10b981', fillOpacity:.5};
+const REV_STYLE  = {color:'#d97706', weight:1, opacity:.85, dashArray:'3 3', fillColor:'#fbbf24', fillOpacity:.42};
+const elig = L.geoJSON(D.eligible, {renderer:polyR, style:ELIG_STYLE});
+const rev  = L.geoJSON(D.review,   {renderer:polyR, style:REV_STYLE});
 
 const ZC = {'Likely allows medical':'#10b981','Needs CPD review':'#fbbf24','Unlikely (residential / open space / airport)':'#94a3b8'};
-const zoning = L.geoJSON(D.zoning, {renderer:polyR, interactive:false,
+const zoning = L.geoJSON(D.zoning, {renderer:polyR,
   style:f=>({color:'#475569', weight:.35, opacity:.6, fillColor:ZC[f.properties.medical_class]||'#ccc', fillOpacity:.32})});
-const campus = L.geoJSON(D.campus, {renderer:polyR, interactive:false, onEachFeature:(f,l)=>l.bindTooltip(esc(f.properties.name)),
+const campus = L.geoJSON(D.campus, {renderer:polyR,
   style:{color:'#1e3a8a', weight:1.2, fillColor:'#1e3a8a', fillOpacity:.18}});
 
 // council districts
@@ -275,7 +297,7 @@ const cstyle = f => ({color:'#3730a3', weight: selDist===f.properties.DIST_NUM ?
   dashArray: selDist===f.properties.DIST_NUM ? null : '7 5', fill:false});
 const council = L.geoJSON(D.council, {pane:'lines', renderer:lineR, interactive:false, style:cstyle}).addTo(map);
 const shadeMax = Math.max(...D.council.features.map(f=>f.properties.pct_eligible_likely));
-const councilShade = L.geoJSON(D.council, {renderer:polyR, interactive:false,
+const councilShade = L.geoJSON(D.council, {renderer:polyR,
   style:f=>({stroke:false, fillColor:'#4338ca', fillOpacity: .06 + .5*f.properties.pct_eligible_likely/shadeMax})});
 const dlabels = L.layerGroup(D.council.features.map(f=>{
   const p = turf.pointOnFeature(f).geometry.coordinates;
@@ -290,14 +312,20 @@ const siteMarkers = [];
 D.sites.features.forEach(f=>{
   const p=f.properties, [x,y]=f.geometry.coordinates, c=(p.category==='Public school (K-12)' && p.level==='Elementary') ? CAT.Elementary : CAT[p.category];
   const lbl = p.category==='Public school (K-12)' ? (p.level==='Elementary'?'Public elementary school':(p.level==='Secondary'?'Public middle / high school':'Public school')) : p.category;
-  const m = L.circleMarker([y,x], {renderer:ptR, radius:4, color:'#fff', weight:1.2, fillColor:c.c, fillOpacity:1, bubblingMouseEvents:false})
-    .bindPopup(`<div class="cat" style="color:${c.c}">${lbl}</div><b>${esc(p.name)}</b>${p.grades?` <span style="color:#64748b">· Grades ${esc(p.grades)}</span>`:''}${p.aka?`<div style="color:#64748b;font-size:12px">aka ${esc(p.aka)}</div>`:''}<div>${esc(p.address)}</div>${p.inside_denver?'':'<div style="color:#b45309;font-size:12px">Outside Denver — buffer still reaches into the county</div>'}<div class="src">${esc(p.sources)}</div>`);
+  const m = L.circleMarker([y,x], {renderer:ptR, radius:4, color:'#fff', weight:1.2, fillColor:c.c, fillOpacity:1})
+    .bindTooltip(card(c.c, lbl, [
+        ['Name', esc(p.name)],
+        p.grades ? ['Grades', esc(p.grades)] : null,
+        p.address ? ['Address', esc(p.address)] : null,
+        p.aka ? ['Also listed as', esc(p.aka)] : null,
+      ], (p.inside_denver ? '' : 'Outside Denver, but its 1,000 ft ring reaches into the county. ') + 'Source: ' + esc(p.sources)), TIP_PT);
   m.addTo(siteLayers[c.k]); siteMarkers.push(m);
 });
 const homes = L.layerGroup(D.homes.features.map(f=>{
   const [x,y]=f.geometry.coordinates;
-  return L.circleMarker([y,x], {renderer:ptR, radius:3, color:'#fff', weight:1, fillColor:'#a16207', fillOpacity:.9, bubblingMouseEvents:false})
-    .bindPopup(`<div class="cat" style="color:#a16207">Family child care home (not buffered)</div><b>${esc(f.properties.name)}</b><div>${esc(f.properties.address)}</div>`);
+  return L.circleMarker([y,x], {renderer:ptR, radius:3, color:'#fff', weight:1, fillColor:'#a16207', fillOpacity:.9})
+    .bindTooltip(card('#a16207', 'Home daycare (not buffered)', [['Name', esc(f.properties.name)], ['Address', esc(f.properties.address)]],
+      'Family child care home. Not part of the 1,000 ft rule, which covers centers only.'), TIP_PT);
 }));
 function resize(){ const z=map.getZoom(); const r = z<=11?2.5: z<=12?3.2: z<=13?4: z<=15?5:6;
   siteMarkers.forEach(m=>m.setRadius(r)); }
@@ -307,10 +335,77 @@ map.on('zoomend', resize); resize();
 const saps = L.layerGroup(D.saps.features.map(f=>{
   const [x,y]=f.geometry.coordinates, p=f.properties, short=p.name.replace(/\s*\(.*\)/,'');
   return L.marker([y,x], {pane:'saps', icon:L.divIcon({className:'', html:`<div class="saplbl"><i>+</i><b>${esc(short)}</b></div>`, iconSize:[24,24], iconAnchor:[12,12]})})
-    .bindPopup(`<div class="cat" style="color:#be185d">Existing syringe access program</div><b>${esc(p.name)}</b><div>${esc(p.address)}</div><div style="font-size:12px;color:#64748b;margin-top:4px">${esc(p.note)}</div>`);
+    .bindTooltip(card('#be185d', 'Existing syringe program', [['Name', esc(p.name)], ['Address', esc(p.address)]], esc(p.note)), TIP_PT);
 })).addTo(map);
 const rings = L.layerGroup(D.saps.features.map(f=>{const [x,y]=f.geometry.coordinates;
   return L.circle([y,x], {renderer:lineR, radius:804.67, color:'#be185d', weight:1.5, dashArray:'5 5', fill:true, fillOpacity:.04, interactive:false});}));
+
+
+/* ------------------------------------------------------------------ hover cards */
+function card(color, title, rows, foot){
+  return `<div class="hc"><div class="hh" style="background:${color}">${title}</div><div class="hb">`+
+    rows.filter(Boolean).map(([k,v])=>`<div class="hr"><span>${k}</span><b>${v}</b></div>`).join('')+
+    (foot?`<div class="hf">${foot}</div>`:'')+`</div></div>`;
+}
+const tip = L.tooltip({className:'htip', direction:'top', offset:[0,-14], opacity:1});
+// throttled to ~60 updates/s with a timer (requestAnimationFrame stalls in background tabs)
+let tipFn = null, tipLL = null, tipTimer = 0;
+function showTip(fn, ll){ tipFn = fn; tipLL = ll; if(tipTimer) return;
+  tipTimer = setTimeout(()=>{ tipTimer = 0; if(!tipFn) return;
+    tip.setLatLng(tipLL).setContent(tipFn(tipLL)); if(!map.hasLayer(tip)) tip.addTo(map); }, 16); }
+function hideTip(){ tipFn = null; if(map.hasLayer(tip)) map.removeLayer(tip); }
+const touchOnly = window.matchMedia && !window.matchMedia('(hover: hover)').matches;
+// attach a hover card to every feature of a GeoJSON layer; fn(feature, latlng) -> html
+function hoverable(group, fn, hl){
+  group.on('mouseover mousemove', e=>{ if(hl && e.type==='mouseover') e.layer.setStyle(hl);
+    showTip(ll=>fn(e.layer.feature, ll), e.latlng); });
+  group.on('mouseout', e=>{ if(hl) group.resetStyle(e.layer); hideTip(); });
+  if(touchOnly) group.on('click', e=>showTip(ll=>fn(e.layer.feature, ll), e.latlng));
+}
+const ptOf = ll => turf.point([ll.lng, ll.lat]);
+const councilRow = ll => { const c = findIn(IDX.council, ptOf(ll));
+  return ['Council district', c ? `${c.properties.DIST_NUM} · ${esc(c.properties.DIST_REP)}` : '—']; };
+const progRow = mi => (mi!=null && isFinite(mi)) ? ['Nearest existing program', `${(+mi).toFixed(2)} mi`] : null;
+
+hoverable(elig, (f)=>{ const p=f.properties; return card('#059669', 'Candidate area', [
+    ['Size', `${p.acres<1 ? p.acres.toFixed(2) : fmt(p.acres)} acres`],
+    ['Zoning', esc(p.zones||'—')],
+    ['Council district', p.council_district ? `${p.council_district} · ${esc(p.council_rep)}` : '—'],
+    progRow(p.mi_to_nearest_existing_sap)],
+  'Clear of the 1,000 ft rule and the zoning likely allows a clinic. Confirm with CPD.'); },
+  {weight:3, fillOpacity:.68});
+hoverable(rev, (f)=>{ const p=f.properties; return card('#d97706', 'Possible — zoning unconfirmed', [
+    ['Size', `${p.acres<1 ? p.acres.toFixed(2) : fmt(p.acres)} acres`],
+    ['Zoning', esc(p.zones||'—')],
+    ['Council district', p.council_district ? `${p.council_district} · ${esc(p.council_rep)}` : '—'],
+    progRow(p.mi_to_nearest_existing_sap)],
+  'Clear of the 1,000 ft rule, but CPD needs to say whether a clinic is allowed in this zoning.'); },
+  {weight:3, fillOpacity:.6});
+hoverable(excl, (f, ll)=>{ const n = nearestSensitive(ptOf(ll));
+  let who = '—';
+  if(n.f){ if(n.kind==='site'){ const p=n.f.properties;
+      const t = p.category==='Public school (K-12)' ? (p.level==='Elementary'?'elementary school':'public school') : p.category.toLowerCase();
+      who = `${esc(p.name)} <span class="mut">(${t})</span>`; }
+    else who = `${esc(n.f.properties.name||'School')} <span class="mut">(school property)</span>`; }
+  return card('#dc2626', 'Off-limits — within 1,000 ft', [
+    ['Closest school / center', who], ['Distance', n.d===0 ? 'on school property' : `${fmt(n.d)} ft`], councilRow(ll)],
+    'Too close to a school or licensed childcare center. Would need a Board of Public Health variance.'); });
+hoverable(denverFill, (f, ll)=>{ const z = findIn(IDX.zoning, ptOf(ll));
+  return card('#64748b', 'Clear of 1,000 ft · wrong zoning', [
+    ['Zone district', z ? esc(z.properties.ZONE_DISTRICT) : 'none (street right-of-way)'], councilRow(ll)],
+    z ? 'Passes the distance rule, but zoned for houses/apartments, parks or the airport, where a clinic is very unlikely to be allowed.' : 'Streets and rights-of-way have no zone district.'); });
+hoverable(zoning, (f)=>{ const p=f.properties; return card(ZC[p.medical_class]==='#94a3b8' ? '#64748b' : (p.medical_class==='Needs CPD review' ? '#d97706' : '#059669'),
+    `Zone district ${esc(p.ZONE_DISTRICT)}`, [['Type', esc(p.ZONE_DIST_TYPE||'—')], ['Could a clinic go here?',
+      p.medical_class==='Likely allows medical' ? 'Likely' : p.medical_class==='Needs CPD review' ? 'Unclear — ask CPD' : 'Unlikely']],
+    'Preliminary read; CPD makes the official call.'); }, {weight:1.5, fillOpacity:.5});
+hoverable(campus, (f)=>card('#1e3a8a', 'School property', [['School', esc(f.properties.name||'—')]],
+    'The 1,000 ft is measured from the edge of this outline.'), {weight:2.5, fillOpacity:.3});
+hoverable(councilShade, (f)=>{ const p=f.properties; return card('#3730a3', `Council District ${p.DIST_NUM}`, [
+    ['Council member', esc(p.DIST_REP)], ['Candidate land', `${fmt(p.eligible_likely_medical_acres)} ac (${p.pct_eligible_likely.toFixed(1)}%)`],
+    ['Possible land', `${fmt(p.eligible_needs_review_acres)} ac`], ['Schools & centers', fmt(p.sensitive_sites)]]); });
+map.on('mouseout', hideTip);
+// zoning / district shading go underneath the result layers when switched on
+[zoning, councilShade].forEach(l=>l.on('add', ()=>{ l.bringToBack(); denverFill.bringToBack(); }));
 
 /* ------------------------------------------------------------------ layer panel */
 const nElem = D.sites.features.filter(f=>f.properties.category==='Public school (K-12)' && f.properties.level==='Elementary').length;
@@ -375,7 +470,7 @@ const LAYERS = [
    why:'A quick view of which districts offer the most siting options.'},
   {id:'zoning', t:'Zoning: could a clinic go here?', sub:'Our preliminary read of every zone district',
    sw:'<span class="sw" style="background:linear-gradient(90deg,#10b981 33%,#fbbf24 33% 66%,#94a3b8 66%)"></span>', l:zoning, on:false,
-   what:'Every Denver zone district, colored green (likely allows a clinic), yellow (unclear: PUD, industrial, or residential districts that allow some offices) or gray (unlikely: houses and apartments, parks, or the airport). Click the map to see a spot\'s zone code.',
+   what:'Every Denver zone district, colored green (likely allows a clinic), yellow (unclear: PUD, industrial, or residential districts that allow some offices) or gray (unlikely: houses and apartments, parks, or the airport). Hover over the map to see a spot\'s zone code.',
    why:'This drives the green-versus-yellow split. It\'s an estimate until CPD confirms which districts allow the use.'},
   {id:'homes', t:'Home daycares (reference only)', sub:'Not part of the buffer',
    sw:'<span class="dot" style="background:#a16207"></span>', l:homes, on:false, c:S.n_homes,
@@ -530,7 +625,6 @@ function check(lat, lng, label){
     </div>`;
   if(window.innerWidth<=820) setPanel(true);
 }
-map.on('click', e=>check(e.latlng.lat, e.latlng.lng));
 
 /* ------------------------------------------------------------------ geocoder (Esri World, CORS-enabled) */
 const GC = 'https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer';
@@ -573,7 +667,6 @@ async function geocode(text, magicKey){
   if((m=h.match(/^check=(-?[\d.]+),(-?[\d.]+)/))){ map.setView([+m[1],+m[2]],16); check(+m[1],+m[2]); }
   else if((m=h.match(/^district=(\d+)/))) selectDistrict(+m[1]);
 })();
-map.on('click', e=>{ history.replaceState(null,'',`#check=${e.latlng.lat.toFixed(6)},${e.latlng.lng.toFixed(6)}`); });
 function setPanel(open){   // hoisted: safe to call from the deep-link handler above
   const side = document.getElementById('side'), btn = document.getElementById('toggleSide');
   side.classList.toggle('open', open); document.body.classList.toggle('panel-open', open);

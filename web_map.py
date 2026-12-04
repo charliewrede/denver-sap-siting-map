@@ -144,7 +144,7 @@ def build_web_map(out_path, denver, council, zoning, excl, elig, rev, sites, cam
                                           maxy + 200000).difference(dg)], crs=denver.crs)
 
     sap_props = [c for c in ["name", "address", "note"] if c in saps]
-    elig_props = ["acres", "council_district", "council_rep", "mi_to_nearest_existing_sap"]
+    elig_props = ["acres", "zones", "council_district", "council_rep", "mi_to_nearest_existing_sap"]
     elig_props = [p for p in elig_props if p in elig]
 
     tot = dg.area / 43560

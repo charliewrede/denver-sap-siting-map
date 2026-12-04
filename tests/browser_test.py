@@ -5,7 +5,8 @@ What it does
   * Builds a throwaway copy of the page with a test script injected (the real site is
     never modified) and runs it in headless Google Chrome.
   * Functional tests: location-check verdicts at known points, every layer switch, every
-    info panel, every basemap, every council district, table sorting, the live geocoder.
+    info panel, every basemap, every council district, table sorting, the live geocoder,
+    and real-mouse hover pop-ups over each kind of area and over a site dot.
   * Stress test: 400 random points across Denver; the in-browser verdict must match the
     answer computed in Python from the full-precision exported polygons.
   * Fails on any JavaScript error.
@@ -101,6 +102,25 @@ setTimeout(async()=>{ try{
   T(document.querySelectorAll('#dtable tr.d').length===11, 'district table sorts');
   try{ await geocode('1437 Bannock St, Denver, CO'); T(/bannock/i.test(document.querySelector('#result .row b').textContent), 'live geocoder'); }
   catch(e){ T(false, 'geocoder '+e); }
+  // real mouse hover: synthesize mouse events at the screen pixel of known features
+  const wait = ms=>new Promise(r=>setTimeout(r,ms));
+  const clearTips = ()=>{ hideTip(); siteMarkers.forEach(m=>m.closeTooltip()); };
+  const hov = async ll=>{ clearTips(); map.setView(ll, 16, {animate:false}); await wait(200);
+    const p=map.latLngToContainerPoint(ll), r=map.getContainer().getBoundingClientRect();
+    const x=r.left+p.x, y=r.top+p.y, el=document.elementFromPoint(x,y);
+    for(const t of ['mouseover','mousemove']) el.dispatchEvent(new MouseEvent(t,{clientX:x,clientY:y,bubbles:true}));
+    await wait(150); const h=[...document.querySelectorAll('.leaflet-tooltip.htip .hh')].pop(); return h?h.textContent:'(none)'; };
+  const siteGroups=[...Object.values(siteLayers), saps];
+  siteGroups.forEach(g=>map.removeLayer(g));
+  const HOV={excl:'Off-limits', elig:'Candidate area', rev:'Possible', gray:'Clear of 1,000 ft'};
+  for(const k in HOV){ const got = await hov(L.latLng(K[k][0],K[k][1])); T(got.startsWith(HOV[k]), `hover ${k}: ${got}`); }
+  siteGroups.forEach(g=>g.addTo(map));
+  const sf = D.sites.features.find(f=>f.properties.inside_denver);
+  const got = await hov(L.latLng(sf.geometry.coordinates[1], sf.geometry.coordinates[0]));
+  T(!/^\(none\)|^Off-limits|^Candidate|^Possible|^Clear/.test(got), `hover site dot: ${got}`);
+  clearTips(); checkLayer.clearLayers(); const before=document.querySelector('#result').innerHTML;
+  map.fire('click', {latlng:L.latLng(K.elig[0],K.elig[1])}); await wait(100);
+  T(checkLayer.getLayers().length===0 && document.querySelector('#result').innerHTML===before, 'map click no longer runs a location check');
   let bad=[], thrown=0;
   for(const [la,lo,want] of S){ try{ check(la,lo); const v=document.querySelector('#result .verdict').textContent;
       if(!v.startsWith(want)) bad.push(`${la},${lo} want ${want} got ${v.slice(0,30)}`);} catch(e){ thrown++; bad.push('THROW '+e.message); } }

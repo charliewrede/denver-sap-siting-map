@@ -316,6 +316,19 @@ def main(refresh=False):
     elig_g = to_gdf(eligible, "Outside buffer + zoning likely allows medical")
     rev_g = to_gdf(review, "Outside buffer + zoning needs CPD review")
 
+    # main zone districts inside each candidate / possible polygon (for hover cards)
+    zidx = zoning[["ZONE_DISTRICT", "geometry"]].reset_index(drop=True)
+    def top_zones(geom):
+        cand = zidx.iloc[zidx.sindex.query(geom, predicate="intersects")]
+        if cand.empty:
+            return ""
+        a = pd.Series(cand.geometry.intersection(geom).area.values,
+                      index=cand["ZONE_DISTRICT"].fillna("—").values).groupby(level=0).sum()
+        a = a.sort_values(ascending=False)
+        return ", ".join(a[a >= 0.05 * a.sum()].index[:3])
+    for g in (elig_g, rev_g):
+        g["zones"] = g.geometry.apply(top_zones)
+
     # council-district attribution
     council = council[council["DIST_NUM"].notna()]  # drop the 2 citywide at-large seats
     council = council[["DIST_NUM", "DIST_REP", "geometry"]].copy()
