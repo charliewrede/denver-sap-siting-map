@@ -1,0 +1,8 @@
+# downloaded source data (re-created by `python denver_sap_buffer.py`)
+data/raw/
+# python / OS clutter
+__pycache__/
+*.pyc
+.DS_Store
+.ipynb_checkpoints/
+.venv/

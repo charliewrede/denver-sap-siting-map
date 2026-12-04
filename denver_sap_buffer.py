@@ -1,0 +1,421 @@
+"""
+Denver Syringe Access Program (SAP) siting screen — 1,000 ft buffer analysis.
+
+Rule screened: DRMC Chapter 24, Article V, Sec. 24-157(c) — a qualified needle
+exchange / treatment referral program must operate at least 1,000 feet from any
+primary or secondary school or childcare center. (Variances: Board of Public Health.)
+
+Second screen (preliminary): zone districts that likely allow a medical/clinic use.
+Community Planning & Development (CPD) makes the official call.
+
+Outputs (./docs is the GitHub Pages site; data files live in ./docs/data):
+  ../index.html                         interactive map (Leaflet; see web_map.py)
+  ../denver_sap_siting_map.png          static overview map
+  eligible_areas.geojson                "Candidate areas": outside buffer AND zoning likely fits
+  eligible_needs_zoning_review.geojson  "Possible": outside buffer, zoning unconfirmed
+  exclusion_zone_1000ft.geojson         "Off-limits": merged 1,000 ft buffer
+  sensitive_sites.csv / .geojson        every school / childcare record used (all sources)
+  sensitive_sites_deduplicated.csv      same, with cross-source duplicates merged
+  eligible_area_by_council_district.csv acreage summary per council district
+
+Run:  python denver_sap_buffer.py [--refresh]      (--refresh re-downloads all source data)
+"""
+import argparse
+import json
+import re
+import sys
+import time
+from pathlib import Path
+
+import geopandas as gpd
+import matplotlib
+
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+import pandas as pd
+import requests
+from shapely import make_valid
+from shapely.ops import unary_union
+
+from web_map import build_web_map, norm_name
+
+ROOT = Path(__file__).resolve().parent
+RAW = ROOT / "data" / "raw"
+SITE = ROOT / "docs"          # GitHub Pages root (served at /)
+OUT = SITE / "data"           # downloadable analysis outputs
+RAW.mkdir(parents=True, exist_ok=True)
+OUT.mkdir(parents=True, exist_ok=True)
+
+BUFFER_FT = 1000
+CRS_FT = "EPSG:2232"  # NAD83 / Colorado Central (US survey feet)
+WGS84 = "EPSG:4326"
+
+DEN = "https://services1.arcgis.com/zdB7qR0BtYrg0Xpl/arcgis/rest/services"
+NCES = "https://services1.arcgis.com/Ua5sjt3LWTPigjyD/arcgis/rest/services"
+CDEC = ("https://www.cohealthmaps.dphe.state.co.us/arcgis/rest/services/OPEN_DATA/"
+        "cdphe_cdec_licensed_childcare_providers/MapServer/0")
+
+LAYERS = {
+    "county":            f"{DEN}/County_Boundary__Area_/FeatureServer/28",
+    "council":           f"{DEN}/ODC_ADMN_COUNCILDIST_A/FeatureServer/3",
+    "zoning":            f"{DEN}/ODC_ZONE_ZONING_A/FeatureServer/209",
+    "den_pub_schools":   f"{DEN}/ODC_EDU_PUBLICSCHOOLS_P/FeatureServer/258",
+    "den_pub_campus":    f"{DEN}/ODC_EDU_PUBLICSCHOOLSAREA_A/FeatureServer/259",
+    "den_priv_schools":  f"{DEN}/ODC_EDU_NONPUBLICSCHOOLS_P/FeatureServer/256",
+    "den_priv_campus":   f"{DEN}/ODC_EDU_NONPUBLICSCHOOLSAREA_A/FeatureServer/257",
+    "den_childcare":     f"{DEN}/ODC_BUSN_CHILDCAREFACILITY_P/FeatureServer/24",
+    "nces_public":       f"{NCES}/Public_School_Locations_Current/FeatureServer/0",
+    "nces_chars":        f"{NCES}/School_Characteristics_Current/FeatureServer/1",
+    "nces_private":      f"{NCES}/Private_School_Locations_Current/FeatureServer/0",
+    "cdec_childcare":    CDEC,
+}
+
+# State-licensed provider types that count as a "childcare center" (not family homes).
+CDEC_CENTER_TYPES = {"Child Care Center", "School-Age Child Care Center", "Preschool Program"}
+
+# Existing fixed-site SAPs (from denvergov.org "Substance Use Support" page; verify).
+EXISTING_SAPS = [
+    {"name": "Harm Reduction Action Center (HRAC)", "address": "112 E 8th Ave, Denver, CO 80203",
+     "note": "Fixed site. BPHE granted 1,000 ft variance (Docket #25-11, May 2025)."},
+    {"name": "Access Point (Colorado Health Network)", "address": "936 E 18th Ave, Denver, CO 80218",
+     "note": "Fixed site per city page; CHN site also lists 6260 E Colfax Ave — confirm."},
+]
+MOBILE_SAP_NOTE = "Vivent Health – Lifepoint operates a mobile unit (no fixed site)."
+
+
+# --------------------------------------------------------------------------- download
+def fetch_layer(name, url, where="1=1", geometry_bbox=None, refresh=False):
+    """Download an ArcGIS REST layer (paginated) to data/raw/<name>.geojson."""
+    path = RAW / f"{name}.geojson"
+    if path.exists() and not refresh:
+        return gpd.read_file(path)
+    meta = requests.get(url, params={"f": "json"}, timeout=60).json()
+    if "error" in meta:
+        raise RuntimeError(f"{name}: layer not reachable at {url}: {meta['error']}")
+    page = min(int(meta.get("maxRecordCount", 1000) or 1000), 2000)
+    feats, offset = [], 0
+    while True:
+        params = {"where": where, "outFields": "*", "outSR": 4326, "f": "geojson",
+                  "resultOffset": offset, "resultRecordCount": page}
+        if geometry_bbox is not None:
+            params.update({"geometry": ",".join(map(str, geometry_bbox)),
+                           "geometryType": "esriGeometryEnvelope", "inSR": 4326,
+                           "spatialRel": "esriSpatialRelIntersects"})
+        for attempt in range(3):
+            try:
+                r = requests.get(f"{url}/query", params=params, timeout=120)
+                r.raise_for_status()
+                js = r.json()
+                if "error" in js:  # ArcGIS reports errors with HTTP 200
+                    raise RuntimeError(f"{name}: server error {js['error']}")
+                break
+            except Exception:
+                if attempt == 2:
+                    raise
+                time.sleep(3)
+        batch = js.get("features", [])
+        feats.extend(batch)
+        if len(batch) < page and not js.get("exceededTransferLimit") and not js.get(
+                "properties", {}).get("exceededTransferLimit"):
+            break
+        if not batch:
+            break
+        offset += len(batch)
+    if not feats:
+        raise RuntimeError(f"{name}: query returned 0 features — check the layer URL / filter")
+    gj = {"type": "FeatureCollection", "features": feats}
+    path.write_text(json.dumps(gj))
+    print(f"  downloaded {name}: {len(feats)} features")
+    return gpd.read_file(path)
+
+
+def geocode(address):
+    """US Census one-line geocoder (public, no key)."""
+    r = requests.get("https://geocoding.geo.census.gov/geocoder/locations/onelineaddress",
+                     params={"address": address, "benchmark": "Public_AR_Current", "format": "json"},
+                     timeout=30)
+    m = r.json()["result"]["addressMatches"]
+    if not m:
+        return None
+    c = m[0]["coordinates"]
+    return c["x"], c["y"]
+
+
+def load_existing_saps(refresh=False):
+    path = RAW / "existing_saps.geojson"
+    if path.exists() and not refresh:
+        return gpd.read_file(path)
+    rows = []
+    for s in EXISTING_SAPS:
+        try:
+            xy = geocode(s["address"])
+        except Exception as e:  # network trouble
+            print(f"  geocode failed for {s['name']}: {e}")
+            xy = None
+        if xy:
+            rows.append({**s, "lon": xy[0], "lat": xy[1]})
+        else:
+            print(f"  WARNING: could not geocode {s['address']}")
+    g = gpd.GeoDataFrame(rows, geometry=gpd.points_from_xy([r["lon"] for r in rows],
+                                                           [r["lat"] for r in rows]), crs=WGS84)
+    g.to_file(path, driver="GeoJSON")
+    return g
+
+
+# --------------------------------------------------------------------------- zoning
+NOT_MEDICAL_TYPES = {"Residential", "Open Space", "O-1"}   # O-1 = former Ch.59 open space
+LIKELY_MEDICAL_TYPES = {"Commercial Mixed Use", "Industrial Mixed Use"}
+REVIEW_TYPES = {"Industrial", "PUD"}  # I-A/I-B: medical office allowance uncertain
+
+
+def classify_zoning(z):
+    """Preliminary: does the zone district likely allow a medical office / clinic use?"""
+    t = z["ZONE_DIST_TYPE"].fillna("")
+    zd = z["ZONE_DISTRICT"].fillna("").str.upper()
+    cls = pd.Series("Needs CPD review", index=z.index)
+    cls[t.isin(LIKELY_MEDICAL_TYPES)] = "Likely allows medical"
+    cls[t.isin(NOT_MEDICAL_TYPES)] = "Unlikely (residential / open space / airport)"
+    # Downtown and campus districts (incl. CMP-H health campus)
+    cls[zd.str.match(r"^(D-|CMP)")] = "Likely allows medical"
+    cls[zd.str.match(r"^DIA")] = "Unlikely (residential / open space / airport)"  # airport
+    cls[zd.str.startswith("OS-")] = "Unlikely (residential / open space / airport)"
+    cls[zd.str.match(r"^P-1")] = "Unlikely (residential / open space / airport)"  # Ch.59 parking
+    # Residential districts that permit some office/commercial use -> let CPD decide:
+    # DZC Residential Mixed Use (*-RX) and Residential Office (G-RO); former Chapter 59
+    # residential mixed-use (R-MU, R-X, R-3-X) and high-density residential/office (R-4, R-5).
+    cls[zd.str.match(r"^([A-Z]-RX|G-RO|R-MU|R-X|R-3-X|R-4|R-5)")] = "Needs CPD review"
+    return cls
+
+
+# --------------------------------------------------------------------------- main
+def main(refresh=False):
+    print("Downloading / loading data …")
+    county_all = fetch_layer("county", LAYERS["county"], refresh=refresh)
+    denver = county_all[county_all["COUNTY"] == "Denver"].to_crs(CRS_FT)
+    denver = gpd.GeoDataFrame(geometry=[denver.union_all()], crs=CRS_FT)
+    denver_geom = make_valid(denver.geometry.iloc[0]).buffer(0)
+
+    # sensitive sites outside Denver within 1,000 ft still constrain Denver land
+    reach = denver.buffer(BUFFER_FT).iloc[0]
+    bbox = gpd.GeoSeries([reach], crs=CRS_FT).to_crs(WGS84).total_bounds  # minx,miny,maxx,maxy
+
+    council = fetch_layer("council", LAYERS["council"], refresh=refresh).to_crs(CRS_FT)
+    zoning = fetch_layer("zoning", LAYERS["zoning"], refresh=refresh).to_crs(CRS_FT)
+    den_pub = fetch_layer("den_pub_schools", LAYERS["den_pub_schools"], refresh=refresh).to_crs(CRS_FT)
+    den_priv = fetch_layer("den_priv_schools", LAYERS["den_priv_schools"], refresh=refresh).to_crs(CRS_FT)
+    pub_campus = fetch_layer("den_pub_campus", LAYERS["den_pub_campus"], refresh=refresh).to_crs(CRS_FT)
+    priv_campus = fetch_layer("den_priv_campus", LAYERS["den_priv_campus"], refresh=refresh).to_crs(CRS_FT)
+    den_cc = fetch_layer("den_childcare", LAYERS["den_childcare"], refresh=refresh).to_crs(CRS_FT)
+    nces_pub = fetch_layer("nces_public", LAYERS["nces_public"], geometry_bbox=bbox, refresh=refresh).to_crs(CRS_FT)
+    # grade spans (Denver, Adams, Arapahoe, Jefferson counties) -> elementary vs secondary
+    chars = fetch_layer("nces_chars", LAYERS["nces_chars"],
+                        where="CNTY IN ('08031','08001','08005','08059')", refresh=refresh)
+    chars = pd.DataFrame(chars.drop(columns="geometry"))[["NCESSCH", "GSLO", "GSHI", "SCHOOL_LEVEL"]]
+    nces_pub = nces_pub.merge(chars, on="NCESSCH", how="left")
+    lo_order = ["PK", "KG", "01", "02", "03", "04", "05", "06", "07", "08", "09", "10", "11", "12"]
+    def _span(r):
+        lo, hi = r.get("GSLO"), r.get("GSHI")
+        if not isinstance(lo, str) or lo not in lo_order or hi not in lo_order:
+            return pd.Series({"grades": "", "level": ""})
+        serves_k5 = lo_order.index(lo) <= lo_order.index("05") and lo_order.index(hi) >= lo_order.index("KG")
+        g = lambda x: x.lstrip("0") if x not in ("PK", "KG") else x
+        return pd.Series({"grades": f"{g(lo)}–{g(hi)}", "level": "Elementary" if serves_k5 else "Secondary"})
+    nces_pub[["grades", "level"]] = nces_pub.apply(_span, axis=1)
+    nces_priv = fetch_layer("nces_private", LAYERS["nces_private"], geometry_bbox=bbox, refresh=refresh).to_crs(CRS_FT)
+    cdec = fetch_layer("cdec_childcare", LAYERS["cdec_childcare"], geometry_bbox=bbox, refresh=refresh).to_crs(CRS_FT)
+    saps = load_existing_saps(refresh=refresh).to_crs(CRS_FT)
+    for g in (council, zoning, pub_campus, priv_campus):
+        g["geometry"] = g.geometry.make_valid().buffer(0)
+
+    # ---------------- assemble sensitive sites (points)
+    def pts(gdf, name_col, addr_col, category, source):
+        g = gdf[gdf.geometry.notna() & ~gdf.geometry.is_empty].copy()
+        return gpd.GeoDataFrame({
+            "name": g[name_col].fillna("(unnamed)") if name_col in g else "(unnamed)",
+            "address": g[addr_col].fillna("") if addr_col in g else "",
+            "category": category, "source": source,
+            "grades": g["grades"] if "grades" in g else "",
+            "level": g["level"] if "level" in g else ""}, geometry=g.geometry, crs=CRS_FT)
+
+    # Denver's own public-school layer contains admin sites / blanks: keep it only as a
+    # supplement for named, non-administrative entries; NCES is the primary public list.
+    admin_words = r"PURCHASING|ADMIN|WAREHOUSE|FACILIT|TRANSPORT|SERVICES? CENTER|AUXILIARY|EDUCATIONAL SERVICES|OFFICE|MAINTENANCE|FOOD SERV"
+    den_pub_ok = den_pub[den_pub["SCHOOL_NAME"].notna() &
+                         ~den_pub["SCHOOL_NAME"].str.upper().str.contains(admin_words, regex=True, na=False)].copy()
+    # grade span for city-layer schools: match NCES by normalized name, else infer from the name
+    nmap = {}
+    for _, r in nces_pub[nces_pub["grades"] != ""].iterrows():
+        nmap.setdefault(norm_name(r["NAME"]), (r["grades"], r["level"]))
+    def _lvl(name):
+        hit = nmap.get(norm_name(name))
+        if hit:
+            return pd.Series({"grades": hit[0], "level": hit[1]})
+        u = name.upper()
+        if re.search(r"ELEMENTARY|ECE-8|K-8|PK-8|PRIMARY|GRAMMAR|\bECE\b|EARLY EDUCATION", u):
+            return pd.Series({"grades": "", "level": "Elementary"})
+        if re.search(r"HIGH|MIDDLE|COLLEGIATE|6-12", u):
+            return pd.Series({"grades": "", "level": "Secondary"})
+        return pd.Series({"grades": "", "level": ""})
+    den_pub_ok[["grades", "level"]] = den_pub_ok["SCHOOL_NAME"].apply(_lvl)
+
+    # CDEC records: centers only; the 'Shape' geometry is the provider location
+    cdec_c = cdec[cdec["PROVIDER_SERVICE_TYPE"].isin(CDEC_CENTER_TYPES)]
+    cdec_homes = cdec[cdec["PROVIDER_SERVICE_TYPE"].str.contains("Home", na=False)]
+    # licensed centers only: active Denver license (+ every CDEC state-licensed center above)
+    den_cc_centers = den_cc[(den_cc["LIC_TYPE"] == "CHILD CARE") &
+                            (den_cc["LIC_STATUS"] == "LICENSE ISSUED - ACTIVE")]
+    den_cc_homes = den_cc[den_cc["LIC_TYPE"] == "CHILD CARE HOME"]
+
+    sites = pd.concat([
+        pts(nces_pub, "NAME", "STREET", "Public school (K-12)", "NCES EDGE public"),
+        pts(nces_priv, "NAME", "STREET", "Private school", "NCES EDGE private"),
+        pts(den_pub_ok, "SCHOOL_NAME", "ADDRESS_LINE1", "Public school (K-12)", "Denver ODC public schools"),
+        pts(den_priv, "SCHOOL_NAME", "ADDRESS_LINE1", "Private school", "Denver ODC non-public schools"),
+        pts(den_cc_centers, "BUS_PROF_NAME", "FULL_ADDRESS", "Childcare center", "Denver ODC child care licenses"),
+        pts(cdec_c, "PROVIDER_NAME", "STREET_ADDRESS", "Childcare center", "CDEC licensed providers"),
+    ], ignore_index=True)
+    sites = gpd.GeoDataFrame(sites, crs=CRS_FT)
+    sites = sites[sites.distance(denver_geom) <= BUFFER_FT].reset_index(drop=True)
+    sites["inside_denver"] = sites.within(denver_geom)
+
+    homes = pd.concat([
+        pts(den_cc_homes, "BUS_PROF_NAME", "FULL_ADDRESS", "Family child care home", "Denver ODC"),
+        pts(cdec_homes, "PROVIDER_NAME", "STREET_ADDRESS", "Family child care home", "CDEC"),
+    ], ignore_index=True)
+    homes = gpd.GeoDataFrame(homes, crs=CRS_FT)
+    homes = homes[homes.within(denver_geom)]
+
+    # school campus polygons that hold a school point (filters out admin parcels)
+    campus = pd.concat([pub_campus, priv_campus], ignore_index=True)[["geometry"]]
+    campus = gpd.GeoDataFrame(campus, crs=CRS_FT)
+    school_pts = sites[sites["category"].str.contains("school")]
+    campus = campus[campus.geometry.apply(
+        lambda g: school_pts.distance(g).min() <= 100 if g is not None else False)]
+    print(f"Sensitive sites: {len(sites)} points ({sites.category.value_counts().to_dict()}), "
+          f"{len(campus)} school campus polygons; {len(homes)} family homes (not buffered)")
+
+    # ---------------- buffer + eligibility
+    sources = pd.concat([sites[["geometry"]], campus[["geometry"]]], ignore_index=True)
+    exclusion = make_valid(sources.buffer(BUFFER_FT).union_all().intersection(denver_geom))
+    outside = make_valid(denver_geom.difference(exclusion))
+
+    zoning["medical_class"] = classify_zoning(zoning)
+    z_likely = zoning[zoning["medical_class"] == "Likely allows medical"].union_all()
+    z_review = zoning[zoning["medical_class"] == "Needs CPD review"].union_all()
+    eligible = make_valid(outside.intersection(make_valid(z_likely)))
+    review = make_valid(outside.intersection(make_valid(z_review)).difference(eligible))
+
+    def to_gdf(geom, label):
+        g = gpd.GeoDataFrame({"label": [label]}, geometry=[geom], crs=CRS_FT).explode(index_parts=False)
+        g = g[g.geometry.geom_type.isin(["Polygon", "MultiPolygon"])]
+        g = g[g.area > 2500]  # drop slivers < ~50x50 ft
+        g["acres"] = (g.area / 43560).round(2)
+        return g.reset_index(drop=True)
+
+    excl_g = to_gdf(exclusion, "Within 1,000 ft of school / childcare center")
+    elig_g = to_gdf(eligible, "Outside buffer + zoning likely allows medical")
+    rev_g = to_gdf(review, "Outside buffer + zoning needs CPD review")
+
+    # council-district attribution
+    council = council[council["DIST_NUM"].notna()]  # drop the 2 citywide at-large seats
+    council = council[["DIST_NUM", "DIST_REP", "geometry"]].copy()
+    council["DIST_NUM"] = council["DIST_NUM"].astype(int)
+    for g in (elig_g, rev_g):
+        rp = g.copy()
+        rp["geometry"] = g.representative_point()
+        j = gpd.sjoin(rp, council, how="left", predicate="within")
+        g["council_district"] = j["DIST_NUM"].values
+        g["council_rep"] = j["DIST_REP"].values
+
+    rows = []
+    for _, d in council.sort_values("DIST_NUM").iterrows():
+        dg = d.geometry
+        rows.append({
+            "council_district": d.DIST_NUM, "council_rep": d.DIST_REP,
+            "district_acres": round(dg.area / 43560, 1),
+            "excluded_acres": round(dg.intersection(exclusion).area / 43560, 1),
+            "eligible_likely_medical_acres": round(dg.intersection(eligible).area / 43560, 1),
+            "eligible_needs_review_acres": round(dg.intersection(review).area / 43560, 1),
+            "sensitive_sites": int(sites.within(dg).sum()),
+            "existing_fixed_saps": int(saps.within(dg).sum()),
+        })
+    by_dist = pd.DataFrame(rows)
+    by_dist["pct_eligible_likely"] = (100 * by_dist.eligible_likely_medical_acres /
+                                      by_dist.district_acres).round(1)
+    by_dist.to_csv(OUT / "eligible_area_by_council_district.csv", index=False)
+
+    # distance from each eligible polygon to nearest existing fixed SAP (service overlap)
+    if len(saps):
+        for g in (elig_g, rev_g):
+            g["mi_to_nearest_existing_sap"] = g.geometry.apply(
+                lambda p: round(saps.distance(p).min() / 5280, 2))
+
+    # ---------------- write outputs
+    for g, f in [(excl_g, "exclusion_zone_1000ft"), (elig_g, "eligible_areas"),
+                 (rev_g, "eligible_needs_zoning_review")]:
+        w = g.to_crs(WGS84)
+        # reprojection can introduce tiny self-intersections: repair, keep polygon parts only
+        w["geometry"] = w.geometry.make_valid().apply(
+            lambda x: x if x.geom_type in ("Polygon", "MultiPolygon") else
+            unary_union([p for p in getattr(x, "geoms", [x]) if p.geom_type in ("Polygon", "MultiPolygon")]))
+        assert w.is_valid.all(), f"{f}: invalid geometry after repair"
+        w.to_file(OUT / f"{f}.geojson", driver="GeoJSON")
+    sites_w = sites.to_crs(WGS84)
+    sites_w.to_file(OUT / "sensitive_sites.geojson", driver="GeoJSON")
+    sites_w.assign(lon=sites_w.geometry.x, lat=sites_w.geometry.y).drop(columns="geometry") \
+        .to_csv(OUT / "sensitive_sites.csv", index=False)
+
+    tot = denver_geom.area / 43560
+    print(f"\nDenver total: {tot:,.0f} ac | excluded: {excl_g.acres.sum():,.0f} ac "
+          f"| eligible (likely medical zoning): {elig_g.acres.sum():,.0f} ac "
+          f"| needs zoning review: {rev_g.acres.sum():,.0f} ac")
+    print(by_dist.to_string(index=False))
+
+    build_static(denver, council, excl_g, elig_g, rev_g, sites, saps)
+    build_web_map(SITE / "index.html", denver, council, zoning, excl_g, elig_g, rev_g,
+                  sites, campus, homes, saps, by_dist, BUFFER_FT, MOBILE_SAP_NOTE)
+    print(f"\nWrote site to {SITE} (map: index.html, data: data/)")
+
+
+# --------------------------------------------------------------------------- static map
+def build_static(denver, council, excl, elig, rev, sites, saps):
+    # crop out DIA panhandle for readability: show main city body
+    fig, ax = plt.subplots(figsize=(12, 11))
+    denver.plot(ax=ax, color="#f2f2f2", edgecolor="#333", linewidth=1)
+    rev.plot(ax=ax, color="#f2c14e", alpha=0.75, linewidth=0)
+    elig.plot(ax=ax, color="#2a9d55", alpha=0.85, linewidth=0)
+    excl.plot(ax=ax, color="#d64545", alpha=0.35, linewidth=0)
+    council.boundary.plot(ax=ax, color="#3b3b98", linewidth=1.2)
+    for _, r in council.iterrows():
+        p = r.geometry.representative_point()
+        ax.annotate(str(int(r.DIST_NUM)), (p.x, p.y), ha="center", fontsize=13, weight="bold",
+                    color="#3b3b98", bbox=dict(boxstyle="circle", fc="white", ec="#3b3b98", alpha=.85))
+    sites.plot(ax=ax, markersize=3, color="#7a0000")
+    if len(saps):
+        saps.plot(ax=ax, marker="*", markersize=260, color="#6a1b9a", edgecolor="white", zorder=5)
+    main = council.total_bounds
+    ax.set_xlim(main[0] - 2000, min(main[2], 3205000) + 2000)
+    ax.set_ylim(main[1] - 2000, min(main[3], 1735000) + 2000)
+    from matplotlib.patches import Patch
+    from matplotlib.lines import Line2D
+    ax.legend(handles=[
+        Patch(color="#d64545", alpha=.35, label="Off-limits: within 1,000 ft of a school/childcare center"),
+        Patch(color="#2a9d55", label="Candidate area: clear of 1,000 ft + zoning likely fits"),
+        Patch(color="#f2c14e", label="Possible: clear of 1,000 ft, zoning unconfirmed"),
+        Patch(facecolor="#f2f2f2", edgecolor="#999", label="Unshaded: clear of 1,000 ft, wrong zoning"),
+        Line2D([], [], color="#3b3b98", label="City Council district"),
+        Line2D([], [], marker="*", ls="", color="#6a1b9a", ms=14, label="Existing syringe program"),
+    ], loc="upper left", fontsize=10, framealpha=.95)
+    ax.set_title("Denver SAP siting screen — 1,000 ft from schools & childcare centers\n"
+                 "(DIA area cropped; preliminary — zoning and distances subject to CPD verification)",
+                 fontsize=13)
+    ax.set_axis_off()
+    fig.tight_layout()
+    fig.savefig(SITE / "denver_sap_siting_map.png", dpi=170)
+    plt.close(fig)
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--refresh", action="store_true", help="re-download all source data")
+    main(**vars(ap.parse_args()))
