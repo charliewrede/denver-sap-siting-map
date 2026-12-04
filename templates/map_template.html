@@ -289,7 +289,9 @@ const rev  = L.geoJSON(D.review,   {renderer:polyR, style:REV_STYLE});
 
 const ZC = {'Likely allows medical':'#10b981','Needs CPD review':'#fbbf24','Unlikely (residential / open space / airport)':'#94a3b8'};
 const zoning = L.geoJSON(D.zoning, {renderer:polyR,
-  style:f=>({color:'#475569', weight:.35, opacity:.6, fillColor:ZC[f.properties.medical_class]||'#ccc', fillOpacity:.32})});
+  // unlikely districts get no fill (outline only) so the layer doesn't wash the map gray
+  style:f=>{ const unl = ZC[f.properties.medical_class]==='#94a3b8' || !ZC[f.properties.medical_class];
+    return {color:'#475569', weight:.4, opacity:.55, fill:true, fillColor: unl ? '#000' : ZC[f.properties.medical_class], fillOpacity: unl ? 0 : .32}; }});
 const campus = L.geoJSON(D.campus, {renderer:polyR,
   style:{color:'#1e3a8a', weight:1.2, fillColor:'#1e3a8a', fillOpacity:.18}});
 
@@ -399,7 +401,7 @@ hoverable(denverFill, (f, ll)=>{ const z = findIn(IDX.zoning, ptOf(ll));
 hoverable(zoning, (f)=>{ const p=f.properties; return card(ZC[p.medical_class]==='#94a3b8' ? '#64748b' : (p.medical_class==='Needs CPD review' ? '#d97706' : '#059669'),
     `Zone district ${esc(p.ZONE_DISTRICT)}`, [['Type', esc(p.ZONE_DIST_TYPE||'—')], ['Could a clinic go here?',
       p.medical_class==='Likely allows medical' ? 'Likely' : p.medical_class==='Needs CPD review' ? 'Unclear — ask CPD' : 'Unlikely']],
-    'Preliminary read; CPD makes the official call.'); }, {weight:1.5, fillOpacity:.5});
+    'Preliminary read; CPD makes the official call.'); }, {weight:2, opacity:.9});
 hoverable(campus, (f)=>card('#1e3a8a', 'School property', [['School', esc(f.properties.name||'—')]],
     'The 1,000 ft is measured from the edge of this outline.'), {weight:2.5, fillOpacity:.3});
 hoverable(councilShade, (f)=>{ const p=f.properties; return card('#3730a3', `Council District ${p.DIST_NUM}`, [
@@ -471,9 +473,9 @@ const LAYERS = [
    what:'Colors each council district by the share of its land that is a candidate area (green).',
    why:'A quick view of which districts offer the most siting options.'},
   {id:'zoning', t:'Zoning: could a clinic go here?', sub:'Our preliminary read of every zone district',
-   sw:'<span class="sw" style="background:linear-gradient(90deg,#10b981 33%,#fbbf24 33% 66%,#94a3b8 66%)"></span>', l:zoning, on:false,
-   what:'The zoning input behind the map: every Denver zone district, colored by our read of whether a clinic is allowed. Green = likely (commercial and mixed-use), yellow = unclear (PUD, industrial, or residential districts that allow some offices), gray = unlikely (houses and apartments, parks, the airport). The candidate and possible layers are this layer minus the 1,000 ft off-limits zone. Click a district to see its zone code.',
-   why:'Unlike the result layers, it also shows zoning inside the off-limits areas (useful if a variance is sought) and the boundary of each individual district (useful when asking CPD about a specific zone). The green/yellow/gray grouping is an estimate until CPD confirms which districts allow the use.'},
+   sw:'<span class="sw" style="background:linear-gradient(90deg,#10b981 50%,#fbbf24 50%)"></span>', l:zoning, on:false,
+   what:'The zoning input behind the map: every Denver zone district, colored by our read of whether a clinic is allowed. Green = likely (commercial and mixed-use), yellow = unclear (PUD, industrial, or residential districts that allow some offices), no color, just an outline = unlikely (houses and apartments, parks, the airport). The candidate and possible layers are this layer minus the 1,000 ft off-limits zone. Click a district to see its zone code.',
+   why:'Unlike the result layers, it also shows zoning inside the off-limits areas (useful if a variance is sought) and the boundary of each individual district (useful when asking CPD about a specific zone). The grouping is an estimate until CPD confirms which districts allow the use.'},
   {id:'homes', t:'Home daycares (reference only)', sub:'Not part of the buffer',
    sw:'<span class="dot" style="background:#a16207"></span>', l:homes, on:false, c:S.n_homes,
    what:'Licensed family child care homes: daycare run out of a residence.',
