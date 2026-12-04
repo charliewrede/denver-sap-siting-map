@@ -103,8 +103,9 @@ python -m venv .venv && source .venv/bin/activate && pip install -r requirements
 python denver_sap_buffer.py            # downloads data on first run (~14 MB), builds docs/
 python denver_sap_buffer.py --refresh  # force a fresh download of every source
 
-python tests/verify_outputs.py         # data / geometry verification (22 checks)
+python tests/verify_outputs.py         # data / geometry verification (32 checks)
 python tests/browser_test.py           # headless-Chrome UI, hover and 400-point stress tests
+node tests/real_mouse_test.mjs [url]   # moves a real Chrome mouse over the map (default: live site)
 ```
 
 Open `docs/index.html` in a browser, or serve it with `python -m http.server -d docs` and
@@ -118,6 +119,7 @@ web_map.py                packages results as compact GeoJSON and renders the we
 templates/map_template.html   Leaflet/Turf front end (HTML/CSS/JS) the data is injected into
 tests/verify_outputs.py   independent checks of the outputs against brute-force geometry
 tests/browser_test.py     automated in-browser tests (headless Chrome)
+tests/real_mouse_test.mjs real-cursor hover test via the Chrome DevTools Protocol
 docs/                     the published GitHub Pages site (generated)
   index.html              interactive map
   data/                   GeoJSON + CSV downloads

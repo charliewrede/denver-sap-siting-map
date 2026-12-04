@@ -82,6 +82,22 @@ def main(offline):
     check(ac(el.intersection(rv)) < 0.01, "candidate and possible areas do not overlap")
     check(ac(ex.union(el).union(rv).difference(den.buffer(5))) < 0.01, "all areas lie inside Denver")
 
+    # every polygon embedded in the web page must be valid (browsers hit-test invalid rings
+    # inconsistently), and web layers must not overlap beyond simplification slivers
+    import json
+    from shapely.geometry import shape
+    html = (ROOT / "docs" / "index.html").read_text(encoding="utf-8")
+    D, _ = json.JSONDecoder().raw_decode(html[html.index("const D = ") + len("const D = "):])
+    web = {}
+    for key in ("denver", "exclusion", "eligible", "review", "zoning", "campus", "council"):
+        geoms = [shape(f["geometry"]) for f in D[key]["features"]]
+        nbad = sum(not g.is_valid for g in geoms)
+        check(nbad == 0, f"web layer '{key}': {len(geoms)} features, {nbad} invalid")
+        web[key] = gpd.GeoSeries(geoms, crs=m.WGS84).to_crs(F).union_all()
+    for a, b in (("eligible", "review"), ("eligible", "exclusion"), ("review", "exclusion")):
+        ov = web[a].intersection(web[b]).area / 43560
+        check(ov < 0.05, f"web layers {a}/{b} do not overlap ({ov:.3f} ac shared)")
+
     # rebuild the buffer sources exactly as the pipeline does
     sites = gpd.read_file(DATA / "sensitive_sites.geojson").to_crs(F)
     camp = pd.concat([gpd.read_file(RAW / "den_pub_campus.geojson"),

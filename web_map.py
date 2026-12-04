@@ -12,6 +12,9 @@ from pathlib import Path
 
 import geopandas as gpd
 import pandas as pd
+import shapely
+import shapely.geometry
+import shapely.ops
 
 WGS84 = "EPSG:4326"
 TEMPLATE = Path(__file__).resolve().parent / "templates" / "map_template.html"
@@ -28,12 +31,38 @@ def _round_coords(obj, nd=6):
     return obj
 
 
+def _polygonal(geom):
+    """Keep only the polygon parts of a (possibly mixed) geometry."""
+    if geom is None or geom.is_empty or geom.geom_type in ("Polygon", "MultiPolygon"):
+        return geom
+    parts = [p for p in getattr(geom, "geoms", []) if p.geom_type in ("Polygon", "MultiPolygon")]
+    return shapely.ops.unary_union(parts) if parts else shapely.geometry.Polygon()
+
+
+def _snap(geom, grid):
+    """set_precision, repairing first; retries on a buffer(0) copy if GEOS rejects it."""
+    for cand in (geom, geom.buffer(0)):
+        try:
+            return shapely.set_precision(cand, grid)
+        except shapely.errors.GEOSException:
+            continue
+    return shapely.set_precision(geom.buffer(grid / 10).buffer(-grid / 10), grid)
+
+
 def to_geojson(gdf, props, simplify_ft=0, nd=6):
     """Projected (ft) GeoDataFrame -> compact WGS84 GeoJSON dict."""
     g = gdf.copy()
     if simplify_ft:
         g["geometry"] = g.geometry.simplify(simplify_ft, preserve_topology=True)
     g = g[~g.geometry.is_empty & g.geometry.notna()].to_crs(WGS84)
+    # Snap to the output grid (10^-nd degrees) with a validity-preserving algorithm. Plain
+    # rounding can collapse tiny rings into degenerate ones, which browsers then hit-test
+    # inconsistently. Then repair and keep only parts of the original dimension.
+    g["geometry"] = [_snap(geom, 10 ** -nd) for geom in g.geometry.make_valid()]
+    if g.geom_type.isin(["Polygon", "MultiPolygon"]).any():
+        g["geometry"] = g.geometry.make_valid().apply(_polygonal)
+    g = g[~g.geometry.is_empty & g.geometry.notna()]
+    assert g.is_valid.all(), "invalid geometry in web export"
     feats = []
     for _, r in g.iterrows():
         geom = r.geometry.__geo_interface__
@@ -147,6 +176,19 @@ def build_web_map(out_path, denver, council, zoning, excl, elig, rev, sites, cam
     elig_props = ["acres", "zones", "council_district", "council_rep", "mi_to_nearest_existing_sap"]
     elig_props = [p for p in elig_props if p in elig]
 
+    # Simplify the three result layers once, then make them mutually exclusive
+    # (priority: off-limits > candidate > possible) so edges never overlap on the web map.
+    def _simp(g, ft=4):
+        g = g.copy()
+        g["geometry"] = g.geometry.simplify(ft, preserve_topology=True).make_valid().apply(_polygonal)
+        return g
+    excl_w = _simp(excl)
+    ex_u = excl_w.union_all()
+    elig_w = _simp(elig)
+    elig_w["geometry"] = elig_w.geometry.difference(ex_u).apply(_polygonal)
+    rev_w = _simp(rev)
+    rev_w["geometry"] = rev_w.geometry.difference(ex_u.union(elig_w.union_all())).apply(_polygonal)
+
     tot = dg.area / 43560
     stats = {
         "total_acres": round(tot),
@@ -170,9 +212,9 @@ def build_web_map(out_path, denver, council, zoning, excl, elig, rev, sites, cam
                                           "eligible_likely_medical_acres", "eligible_needs_review_acres",
                                           "pct_eligible_likely", "sensitive_sites", "existing_fixed_saps"],
                               simplify_ft=15),
-        "exclusion": to_geojson(excl, ["acres"], simplify_ft=4),
-        "eligible": to_geojson(elig, elig_props, simplify_ft=4),
-        "review": to_geojson(rev, elig_props, simplify_ft=4),
+        "exclusion": to_geojson(excl_w, ["acres"]),
+        "eligible": to_geojson(elig_w, elig_props),
+        "review": to_geojson(rev_w, elig_props),
         "zoning": to_geojson(zoning_s, ["ZONE_DISTRICT", "ZONE_DIST_TYPE", "medical_class"],
                              simplify_ft=8, nd=6),
         "campus": to_geojson(camp, ["name"], simplify_ft=4),

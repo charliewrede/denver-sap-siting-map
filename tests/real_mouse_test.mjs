@@ -1,0 +1,64 @@
+// Real-mouse hover test via the Chrome DevTools Protocol (Input.dispatchMouseEvent).
+// Unlike synthetic DOM events, CDP mouse input goes through Chrome's real hit-testing and
+// generates mouseover/mousemove/mouseout exactly as a physical mouse would.
+//   node tests/real_mouse_test.mjs [url]
+import { spawn } from 'node:child_process';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+const URL_ = process.argv[2] || 'https://charliewrede.github.io/denver-sap-siting-map/';
+const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+const port = 9300 + Math.floor(Math.random() * 500);
+const prof = mkdtempSync(join(tmpdir(), 'sap-cdp-'));
+const chrome = spawn(CHROME, ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${prof}`,
+  '--window-size=1400,900', '--disable-gpu', 'about:blank'], { stdio: 'ignore' });
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+let ws, id = 0; const pending = new Map();
+const send = (method, params = {}) => new Promise(res => { const i = ++id; pending.set(i, res); ws.send(JSON.stringify({ id: i, method, params })); });
+const evaluate = async expr => (await send('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true })).result?.result?.value;
+let fails = 0; const T = (ok, msg) => { console.log((ok ? 'PASS ' : 'FAIL ') + msg); if (!ok) fails++; };
+
+try {
+  let targets;
+  for (let i = 0; i < 50; i++) { try { targets = await (await fetch(`http://127.0.0.1:${port}/json`)).json(); break; } catch { await sleep(200); } }
+  const page = targets.find(t => t.type === 'page');
+  ws = new WebSocket(page.webSocketDebuggerUrl);
+  await new Promise(r => ws.addEventListener('open', r));
+  ws.addEventListener('message', ev => { const m = JSON.parse(ev.data); if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); } });
+  await send('Runtime.enable'); await send('Page.enable');
+  const errors = []; ws.addEventListener('message', ev => { const m = JSON.parse(ev.data); if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.exception?.description || 'error'); });
+  await send('Page.navigate', { url: URL_ + (URL_.includes('?') ? '&' : '?') + 'nocache=' + Date.now() });
+  for (let i = 0; i < 60; i++) { if (await evaluate("typeof map!=='undefined' && typeof hoverable==='function'")) break; await sleep(250); }
+  T(await evaluate("typeof hoverable==='function'"), 'page loaded the hover build');
+  await sleep(1500);
+
+  // pick test points: one inside a candidate polygon, one inside a possible polygon, one off-limits, one site dot
+  const pts = await evaluate(`(()=>{ const c2=f=>{const p=turf.pointOnFeature(f).geometry.coordinates; return [p[1],p[0]];};
+    // a point well inside a polygon of this layer and in no other result layer
+    const others = {eligible:[IDX.rev, IDX.excl], review:[IDX.elig, IDX.excl]};
+    const big = (fc, key) => { for (const f of fc.features.slice().sort((a,b)=>(b.properties.acres||0)-(a.properties.acres||0))) {
+        const p = turf.pointOnFeature(f); if (turf.booleanPointInPolygon(p, f) && !others[key].some(ix=>findIn(ix,p))) return f; } };
+    const site = D.sites.features.find(f=>f.properties.inside_denver && f.properties.category==='Childcare center');
+    return {elig:c2(big(D.eligible,'eligible')), rev:c2(big(D.review,'review')), excl:[site.geometry.coordinates[1]+0.0012, site.geometry.coordinates[0]], site:[site.geometry.coordinates[1], site.geometry.coordinates[0]]}; })()`);
+  const expect = { elig: 'Candidate area', rev: 'Possible', excl: 'Off-limits', site: 'Childcare center' };
+  for (const k of Object.keys(expect)) {
+    const xy = await evaluate(`(async()=>{ map.setView([${pts[k]}], 16, {animate:false}); await new Promise(r=>setTimeout(r,500));
+      ${k==='site' ? '' : "Object.values(siteLayers).forEach(g=>map.removeLayer(g)); map.removeLayer(saps);"}
+      ${k==='site' ? "Object.values(siteLayers).forEach(g=>g.addTo(map)); saps.addTo(map);" : ''}
+      await new Promise(r=>setTimeout(r,200));
+      const p=map.latLngToContainerPoint([${pts[k]}]), r=map.getContainer().getBoundingClientRect(); return [r.left+p.x, r.top+p.y]; })()`);
+    // move the real mouse: away, then a few steps onto the target, like a hand would
+    await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 5, y: 5 });
+    for (let s = 1; s <= 6; s++) await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: xy[0] - 30 + 5 * s, y: xy[1] });
+    await sleep(250);
+    const head = await evaluate("(()=>{const h=[...document.querySelectorAll('.leaflet-tooltip.htip .hh')].pop(); return h?h.textContent:'(none)';})()");
+    if (process.env.DEBUG) console.log('  debug', k, JSON.stringify(await evaluate(`(()=>{const pt=turf.point([${pts[k][1]},${pts[k][0]}]);
+      return {inElig:!!findIn(IDX.elig,pt), inRev:!!findIn(IDX.rev,pt), inExcl:!!findIn(IDX.excl,pt), hovered: polyR._hoveredLayer && polyR._hoveredLayer.feature && Object.keys(polyR._hoveredLayer.feature.properties).join(','), tips: document.querySelectorAll('.leaflet-tooltip.htip').length};})()`)));
+    T(head.startsWith(expect[k]), `real mouse hover over ${k}: ${head}`);
+  }
+  T(errors.length === 0, `no JS exceptions ${errors.join(' | ')}`);
+} catch (e) { console.log('FAIL harness: ' + e.stack); fails++; }
+finally { try { ws?.close(); } catch {} chrome.kill(); }
+console.log(fails ? `${fails} FAILED` : 'ALL REAL-MOUSE TESTS PASSED');
+process.exit(fails ? 1 : 0);

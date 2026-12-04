@@ -229,7 +229,7 @@ disk or from any static host.
 
 ### 7.2 Packaging the data (`web_map.py`)
 
-- **Simplification** (in feet, before reprojection): 4 ft for the buffer and result polygons, 8 ft for zoning, 15 ft for boundaries. Coordinates are rounded to 6 decimals (about 10 cm). The file went from 9 MB (folium) to 3 MB.
+- **Simplification** (in feet, before reprojection): 4 ft for the buffer and result polygons, 8 ft for zoning, 15 ft for boundaries. Coordinates are snapped to a 6-decimal grid (about 10 cm) with `shapely.set_precision`, which keeps polygons valid, unlike plain rounding (see problem #18). After simplifying, each result layer has the layers above it subtracted (candidate minus off-limits, possible minus both), so a point on screen belongs to exactly one category. The file went from 9 MB (folium) to 3 MB.
 - **De-duplication for display** (`dedupe_sites`): points of the same type within 150 ft are merged, and same-named schools from different sources are merged up to 2,000 ft apart (a union-find over spatial clusters). NCES records take precedence for name and location. 1,383 records become 788 unique sites. The buffer itself always uses every record.
 - **Campus labels:** each campus polygon takes the name of its nearest school, so the location check can say "Contemporary Learning Academy (campus edge)."
 - An **inverse mask** (a large box minus Denver) dims everything outside the county.
@@ -273,18 +273,20 @@ disk or from any static host.
 | 15 | Private individuals' names in UI text | Copied from partner correspondence | Replaced with "the project partner" before publishing |
 | 16 | Click-to-check felt clunky | Required a click per spot | Replaced with hover pop-ups on every feature (§7.3) |
 | 17 | Hover cards never appeared in the automated test | The hover throttle used `requestAnimationFrame`, which does not run in headless Chrome (and stalls in background tabs) | Timer-based throttle (`setTimeout`, 16 ms) |
+| 18 | Pop-up occasionally named the wrong category, or none, near small features | Rounding coordinates to 6 decimals collapsed some tiny rings into self-touching, invalid polygons. The canvas renderer and Turf's point-in-polygon then disagreed about what was under the mouse. Separately simplifying each layer left sub-acre overlaps between categories. | Validity-preserving snapping (`set_precision` after `make_valid`, with a fallback), each layer differenced against the ones above it, and new tests: every web polygon valid, web layers overlap < 0.05 ac |
 
 ## 9. Quality assurance
 
-Two test scripts ship with the repo and both pass on the published build.
+Three test scripts ship with the repo and all pass on the published build.
 
-**`tests/verify_outputs.py`** (22 checks, run against independent computations):
+**`tests/verify_outputs.py`** (32 checks, run against independent computations):
 
 1. Every cached layer's record count equals the live server's count (12 layers).
 2. All exported polygons are valid (3 layers).
 3. Candidate, possible and off-limits areas never overlap, and all lie within Denver (4 checks).
 4. **3,000 random points in Denver:** for each, the true distance to the nearest of all 1,644 buffer sources (site points and campus polygons) is computed by brute force (STRtree nearest). "Within 1,000 ft" must match membership in the exported exclusion zone. **0 mismatches** (4 points within 3 ft of the line skipped).
 5. The same points: candidate/possible membership must match re-applying `classify_zoning` to the raw zoning layer. **0 mismatches.**
+6. The polygons embedded in `index.html` itself: every feature of all 7 web layers is valid, and candidate, possible and off-limits overlap by less than 0.05 ac.
 
 **`tests/browser_test.py`** (headless Chrome, injected into a throwaway copy of the page):
 
@@ -294,6 +296,12 @@ Two test scripts ship with the repo and both pass on the published build.
 - **Stress test:** 400 random points; the in-browser verdict must equal the Python verdict computed from full-precision polygons (points within 25 ft of a category edge are skipped, since the web layers are simplified by 4 ft). **400/400 match, 0 exceptions.**
 - **Real-mouse hover tests:** mouse events are dispatched at the exact screen pixel of an off-limits, candidate, possible and unshaded point and of a site dot. The right card must appear, which also proves no pane is blocking the polygon layer. Another check confirms a map click no longer triggers anything.
 - Fails on any uncaught JavaScript error.
+
+**`tests/real_mouse_test.mjs`** (Node 18+, drives real Chrome via the DevTools Protocol): synthetic
+DOM events can pass while a real cursor fails, so this test moves the actual browser mouse
+(`Input.dispatchMouseEvent`) across a candidate area, a possible area, an off-limits area and a
+childcare dot, and requires the matching hover card each time. It runs against the live site by
+default (`node tests/real_mouse_test.mjs`) or any URL (`node tests/real_mouse_test.mjs http://localhost:8000/`).
 
 Visual QA was done with headless-Chrome screenshots at desktop size (1600 × 1000) and inside
 true 390 px phone frames.
