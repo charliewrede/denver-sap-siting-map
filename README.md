@@ -12,7 +12,7 @@ then filters it by zoning and breaks the results down by City Council district.
 
 The pipeline is written in **Python (GeoPandas / Shapely)**. It pulls 12 live public datasets,
 runs the buffer and overlay analysis in a projected coordinate system measured in feet, and
-publishes an interactive **Leaflet + Turf.js** web map: hover over any spot for a pop-up
+publishes an interactive **Leaflet + Turf.js** web map: hover to highlight a feature, click it for a pop-up
 explaining it, or search an address for a full verdict.
 
 > **Status:** preliminary screen, not a legal determination. Denver's Community Planning &
@@ -56,7 +56,7 @@ Residential Office zoning.
 
 ## What the map does
 
-- **Hover pop-ups on everything:** candidate and possible areas show their size, zone districts, council district and distance to the nearest existing program. Off-limits land names the school or childcare center that blocks it and the distance in feet. Unshaded land shows its zone district. Every school, childcare center and program dot shows its details.
+- **Click pop-ups on everything** (hover highlights): candidate and possible areas show their size, zone districts, council district and distance to the nearest existing program. Off-limits land names the school or childcare center that blocks it and the distance in feet. Unshaded land shows its zone district. Every school, childcare center and program dot shows its details.
 - **Address check:** search an address (Esri geocoder) for a result card with the verdict, nearest school or center, distance, zone district and council district, plus a 1,000 ft circle and a measured line on the map.
 - **Layer panel with built-in definitions:** every layer has an ⓘ explaining *what it is* and *why it matters*.
 - **City Council district table:** sortable, with click-to-zoom.
@@ -104,7 +104,7 @@ python denver_sap_buffer.py            # downloads data on first run (~14 MB), b
 python denver_sap_buffer.py --refresh  # force a fresh download of every source
 
 python tests/verify_outputs.py         # data / geometry verification (32 checks)
-python tests/browser_test.py           # headless-Chrome UI, hover and 400-point stress tests
+python tests/browser_test.py           # headless-Chrome UI, hover/click and 400-point stress tests
 node tests/real_mouse_test.mjs [url]   # moves a real Chrome mouse over the map (default: live site)
 ```
 
@@ -119,7 +119,7 @@ web_map.py                packages results as compact GeoJSON and renders the we
 templates/map_template.html   Leaflet/Turf front end (HTML/CSS/JS) the data is injected into
 tests/verify_outputs.py   independent checks of the outputs against brute-force geometry
 tests/browser_test.py     automated in-browser tests (headless Chrome)
-tests/real_mouse_test.mjs real-cursor hover test via the Chrome DevTools Protocol
+tests/real_mouse_test.mjs real-cursor hover/click test via the Chrome DevTools Protocol
 docs/                     the published GitHub Pages site (generated)
   index.html              interactive map
   data/                   GeoJSON + CSV downloads

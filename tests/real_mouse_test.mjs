@@ -1,6 +1,8 @@
-// Real-mouse hover test via the Chrome DevTools Protocol (Input.dispatchMouseEvent).
+// Real-mouse test via the Chrome DevTools Protocol (Input.dispatchMouseEvent).
 // Unlike synthetic DOM events, CDP mouse input goes through Chrome's real hit-testing and
-// generates mouseover/mousemove/mouseout exactly as a physical mouse would.
+// generates mouseover/mousemove/click exactly as a physical mouse would.
+// Expected behavior (same as the DPS and Gateway2Work maps): hovering highlights the feature
+// and opens nothing; clicking opens the feature's popup.
 //   node tests/real_mouse_test.mjs [url]
 import { spawn } from 'node:child_process';
 import { mkdtempSync } from 'node:fs';
@@ -30,7 +32,7 @@ try {
   const errors = []; ws.addEventListener('message', ev => { const m = JSON.parse(ev.data); if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.exception?.description || 'error'); });
   await send('Page.navigate', { url: URL_ + (URL_.includes('?') ? '&' : '?') + 'nocache=' + Date.now() });
   for (let i = 0; i < 60; i++) { if (await evaluate("typeof map!=='undefined' && typeof hoverable==='function'")) break; await sleep(250); }
-  T(await evaluate("typeof hoverable==='function'"), 'page loaded the hover build');
+  T(await evaluate("typeof hoverable==='function'"), 'page loaded the map');
   await sleep(1500);
 
   // pick test points: one inside a candidate polygon, one inside a possible polygon, one off-limits, one site dot
@@ -49,13 +51,21 @@ try {
       await new Promise(r=>setTimeout(r,200));
       const p=map.latLngToContainerPoint([${pts[k]}]), r=map.getContainer().getBoundingClientRect(); return [r.left+p.x, r.top+p.y]; })()`);
     // move the real mouse: away, then a few steps onto the target, like a hand would
+    await evaluate('map.closePopup()');
     await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 5, y: 5 });
     for (let s = 1; s <= 6; s++) await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: xy[0] - 30 + 5 * s, y: xy[1] });
     await sleep(250);
-    const head = await evaluate("(()=>{const h=[...document.querySelectorAll('.leaflet-tooltip.htip .hh')].pop(); return h?h.textContent:'(none)';})()");
+    const popHead = "(()=>{const h=[...document.querySelectorAll('.leaflet-popup.hpop .hh')].pop(); return h?h.textContent:'(none)';})()";
+    const lit = await evaluate(k==='site' ? "siteMarkers.some(m=>m._r0 && m.getRadius()>m._r0)" : "!!polyR._hoveredLayer");
+    const popOnHover = await evaluate(popHead);
+    T(lit && popOnHover === '(none)', `hover over ${k} highlights it and opens no popup (highlighted=${lit}, popup=${popOnHover})`);
+    for (const type of ['mousePressed', 'mouseReleased'])
+      await send('Input.dispatchMouseEvent', { type, x: xy[0], y: xy[1], button: 'left', clickCount: 1 });
+    await sleep(300);
+    const head = await evaluate(popHead);
     if (process.env.DEBUG) console.log('  debug', k, JSON.stringify(await evaluate(`(()=>{const pt=turf.point([${pts[k][1]},${pts[k][0]}]);
-      return {inElig:!!findIn(IDX.elig,pt), inRev:!!findIn(IDX.rev,pt), inExcl:!!findIn(IDX.excl,pt), hovered: polyR._hoveredLayer && polyR._hoveredLayer.feature && Object.keys(polyR._hoveredLayer.feature.properties).join(','), tips: document.querySelectorAll('.leaflet-tooltip.htip').length};})()`)));
-    T(head.startsWith(expect[k]), `real mouse hover over ${k}: ${head}`);
+      return {inElig:!!findIn(IDX.elig,pt), inRev:!!findIn(IDX.rev,pt), inExcl:!!findIn(IDX.excl,pt), hovered: polyR._hoveredLayer && polyR._hoveredLayer.feature && Object.keys(polyR._hoveredLayer.feature.properties).join(','), pops: document.querySelectorAll('.leaflet-popup.hpop').length};})()`)));
+    T(head.startsWith(expect[k]), `click on ${k} opens popup: ${head}`);
   }
   T(errors.length === 0, `no JS exceptions ${errors.join(' | ')}`);
 } catch (e) { console.log('FAIL harness: ' + e.stack); fails++; }

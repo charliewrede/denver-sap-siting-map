@@ -238,7 +238,7 @@ disk or from any static host.
 
 - **Panes and z-order:** basemap → mask → result polygons → boundary lines → basemap labels → site dots → district numbers → program markers → location check → tooltips. Basemap street labels sit *above* the colored polygons so they stay readable.
 - **Canvas rendering** keeps several thousand vector features responsive.
-- **Hover pop-ups** (`hoverable()`): every polygon layer and every point carries a hover card. One shared Leaflet tooltip follows the mouse, updated at most every 16 ms. Cards are computed live: over off-limits land, the nearest school or center (and distance) is found at the cursor position; over unshaded land, the zone district under the cursor is looked up. An invisible Denver-wide fill at the bottom of the polygon canvas catches hovers on unshaded land. On touch screens a tap shows the same card. An early version used click-to-check; user feedback was that hovering is more natural, so map clicks were removed.
+- **Hover highlights, click opens a popup** (`hoverable()`, `growOnHover()`): the same interaction pattern as my earlier Leaflet maps (DPS school-risk map, Gateway2Work resource map). Hovering a polygon thickens its outline and brings it forward; hovering a dot enlarges it; nothing opens. Clicking opens one shared Leaflet popup with that feature's card. Cards are computed at the click point: on off-limits land, the nearest school or center (and its distance) is found; on unshaded land, the zone district is looked up. An invisible Denver-wide fill at the bottom of the polygon canvas makes unshaded land clickable. Clicks work the same on touch screens.
 - **Pointer routing:** a Leaflet canvas captures all mouse events over its full extent, so only one canvas (the polygon pane) is interactive. Line, mask, label and check panes are `pointer-events:none`, and the site dots use an SVG renderer whose container passes events through to the polygons beneath.
 - **Address check** (`check()`, used by the search box and `#check=` links):
   1. Point-in-polygon tests (Turf `booleanPointInPolygon` with bounding-box pre-filtering) against Denver, the exclusion zone, candidate and possible areas, zoning and council districts.
@@ -271,7 +271,7 @@ disk or from any static host.
 | 13 | Shared `#check=` link would error on phones | Panel function referenced a variable declared later in the script | Self-contained, hoisted `setPanel()` |
 | 14 | Distance label hidden under the 1,000 ft circle | Same z-index as the drawing pane | Tooltip pane raised above |
 | 15 | Private individuals' names in UI text | Copied from partner correspondence | Replaced with "the project partner" before publishing |
-| 16 | Click-to-check felt clunky | Required a click per spot | Replaced with hover pop-ups on every feature (§7.3) |
+| 16 | Click-to-check felt clunky | A click drew a full verdict panel and rings for every spot | Replaced with per-feature cards; final design (§7.3): hover highlights, click opens a popup, matching the author's other maps. The full check stays on the address search |
 | 17 | Hover cards never appeared in the automated test | The hover throttle used `requestAnimationFrame`, which does not run in headless Chrome (and stalls in background tabs) | Timer-based throttle (`setTimeout`, 16 ms) |
 | 18 | Pop-up occasionally named the wrong category, or none, near small features | Rounding coordinates to 6 decimals collapsed some tiny rings into self-touching, invalid polygons. The canvas renderer and Turf's point-in-polygon then disagreed about what was under the mouse. Separately simplifying each layer left sub-acre overlaps between categories. | Validity-preserving snapping (`set_precision` after `make_valid`, with a fallback), each layer differenced against the ones above it, and new tests: every web polygon valid, web layers overlap < 0.05 ac |
 
@@ -294,13 +294,14 @@ Three test scripts ship with the repo and all pass on the published build.
 - All 14 layer switches toggle cleanly, all 15 ⓘ panels open with content, all 3 basemaps load, all 11 districts select and zoom, and the table sorts.
 - The live geocoder resolves "1437 Bannock St" (City and County Building).
 - **Stress test:** 400 random points; the in-browser verdict must equal the Python verdict computed from full-precision polygons (points within 25 ft of a category edge are skipped, since the web layers are simplified by 4 ft). **400/400 match, 0 exceptions.**
-- **Real-mouse hover tests:** mouse events are dispatched at the exact screen pixel of an off-limits, candidate, possible and unshaded point and of a site dot. The right card must appear, which also proves no pane is blocking the polygon layer. Another check confirms a map click no longer triggers anything.
+- **Mouse tests:** mouse events are dispatched at the exact screen pixel of an off-limits, candidate, possible and unshaded point and of a site dot. Hovering must open no popup; clicking must open the right one, which also proves no pane is blocking the polygon layer. Another check confirms a bare map click no longer runs a location check.
 - Fails on any uncaught JavaScript error.
 
 **`tests/real_mouse_test.mjs`** (Node 18+, drives real Chrome via the DevTools Protocol): synthetic
 DOM events can pass while a real cursor fails, so this test moves the actual browser mouse
 (`Input.dispatchMouseEvent`) across a candidate area, a possible area, an off-limits area and a
-childcare dot, and requires the matching hover card each time. It runs against the live site by
+childcare dot. Each time, hovering must highlight the feature without opening anything, and a
+real click must open the matching popup. It runs against the live site by
 default (`node tests/real_mouse_test.mjs`) or any URL (`node tests/real_mouse_test.mjs http://localhost:8000/`).
 
 Visual QA was done with headless-Chrome screenshots at desktop size (1600 × 1000) and inside
