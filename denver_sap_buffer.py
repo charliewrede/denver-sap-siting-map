@@ -13,7 +13,7 @@ Outputs (./docs is the GitHub Pages site; data files live in ./docs/data):
   ../index.html                         interactive map (Leaflet; see web_map.py)
   ../denver_sap_siting_map.png          static overview map
   eligible_areas.geojson                "Candidate areas": outside buffer AND zoning likely fits
-  eligible_needs_zoning_review.geojson  "Possible": outside buffer, zoning unconfirmed
+  eligible_needs_zoning_review.geojson  "Possible": outside buffer, zoning is case by case
   exclusion_zone_1000ft.geojson         "Off-limits": merged 1,000 ft buffer
   sensitive_sites.csv / .geojson        every school / childcare record used (all sources)
   sensitive_sites_deduplicated.csv      same, with cross-source duplicates merged
@@ -167,9 +167,7 @@ def load_existing_saps(refresh=False):
 
 
 # --------------------------------------------------------------------------- zoning
-NOT_MEDICAL_TYPES = {"Residential", "Open Space", "O-1"}   # O-1 = former Ch.59 open space
-LIKELY_MEDICAL_TYPES = {"Commercial Mixed Use", "Industrial Mixed Use"}
-REVIEW_TYPES = {"Industrial", "PUD"}  # I-A/I-B: medical office allowance uncertain
+ZONING_USE = Path(__file__).resolve().parent / "zoning_medical_use.csv"
 
 
 def apply_school_review(sites):
@@ -206,22 +204,30 @@ def apply_school_review(sites):
 
 
 def classify_zoning(z):
-    """Preliminary: does the zone district likely allow a medical office / clinic use?"""
-    t = z["ZONE_DIST_TYPE"].fillna("")
-    zd = z["ZONE_DISTRICT"].fillna("").str.upper()
-    cls = pd.Series("Needs CPD review", index=z.index)
-    cls[t.isin(LIKELY_MEDICAL_TYPES)] = "Likely allows medical"
-    cls[t.isin(NOT_MEDICAL_TYPES)] = "Unlikely (residential / open space / airport)"
-    # Downtown and campus districts (incl. CMP-H health campus)
-    cls[zd.str.match(r"^(D-|CMP)")] = "Likely allows medical"
-    cls[zd.str.match(r"^DIA")] = "Unlikely (residential / open space / airport)"  # airport
-    cls[zd.str.startswith("OS-")] = "Unlikely (residential / open space / airport)"
-    cls[zd.str.match(r"^P-1")] = "Unlikely (residential / open space / airport)"  # Ch.59 parking
-    # Residential districts that permit some office/commercial use -> let CPD decide:
-    # DZC Residential Mixed Use (*-RX) and Residential Office (G-RO); former Chapter 59
-    # residential mixed-use (R-MU, R-X, R-3-X) and high-density residential/office (R-4, R-5).
-    cls[zd.str.match(r"^([A-Z]-RX|G-RO|R-MU|R-X|R-3-X|R-4|R-5)")] = "Needs CPD review"
+    """Does the zoning code allow a "Dental / Medical Office or Clinic" here?
+
+    Looks each district up in zoning_medical_use.csv, transcribed from the use tables of the
+    Denver Zoning Code and Former Chapter 59 (see METHODOLOGY section 6.8). A permitted district
+    with a recorded waiver or condition drops to "Case by case", because those can remove uses.
+    """
+    t = pd.read_csv(ZONING_USE, keep_default_na=False).set_index("zone_district")["medical_office"]
+    zd = z["ZONE_DISTRICT"].fillna("")
+    unknown = sorted(set(zd) - set(t.index) - {""})
+    if unknown:
+        print(f"  NOTE: zone districts missing from zoning_medical_use.csv (shown as case by case): {unknown}")
+    cls = zd.map(t).fillna("Case by case")
+    cls[(cls == "Permitted") & has_restriction(z)] = "Case by case"
     return cls
+
+
+def is_industrial(z):
+    """Industrial districts (I-A, I-B and the old I-0/1/2). Industrial mixed use (I-MX) is not included."""
+    return z["ZONE_DISTRICT"].fillna("").str.match(r"I-[AB012](?![A-Z0-9])")
+
+
+def has_restriction(z):
+    """True where the city's zoning layer records a waiver or condition on the property."""
+    return z["WAIVERS"].notna() | z["CONDITIONS"].notna()
 
 
 # --------------------------------------------------------------------------- main
@@ -338,10 +344,19 @@ def main(refresh=False):
     outside = make_valid(denver_geom.difference(exclusion))
 
     zoning["medical_class"] = classify_zoning(zoning)
-    z_likely = zoning[zoning["medical_class"] == "Likely allows medical"].union_all()
-    z_review = zoning[zoning["medical_class"] == "Needs CPD review"].union_all()
+    zoning["restricted"] = has_restriction(zoning).astype(int)
+    pd.read_csv(ZONING_USE, keep_default_na=False).to_csv(OUT / "zoning_medical_use.csv", index=False)
+    zl = zoning[zoning["medical_class"] != "Not permitted"].to_crs(WGS84)
+    zl["geometry"] = zl.geometry.make_valid()
+    zl[["ZONE_DISTRICT", "medical_class", "restricted", "geometry"]].to_file(
+        OUT / "medical_office_zoning.geojson", driver="GeoJSON")
+    z_likely = zoning[zoning["medical_class"] == "Permitted"].union_all()
+    z_review = zoning[zoning["medical_class"] == "Case by case"].union_all()
     eligible = make_valid(outside.intersection(make_valid(z_likely)))
     review = make_valid(outside.intersection(make_valid(z_review)).difference(eligible))
+    # industrial land is a candidate too, but is kept separate so the map can shade it differently
+    z_ind = zoning[(zoning["medical_class"] == "Permitted") & is_industrial(zoning)].union_all()
+    industrial = make_valid(eligible.intersection(make_valid(z_ind)))
 
     def to_gdf(geom, label):
         g = gpd.GeoDataFrame({"label": [label]}, geometry=[geom], crs=CRS_FT).explode(index_parts=False)
@@ -351,8 +366,11 @@ def main(refresh=False):
         return g.reset_index(drop=True)
 
     excl_g = to_gdf(exclusion, "Within 1,000 ft of school / childcare center")
-    elig_g = to_gdf(eligible, "Outside buffer + zoning likely allows medical")
-    rev_g = to_gdf(review, "Outside buffer + zoning needs CPD review")
+    label = "Outside buffer + medical office permitted by zoning code"
+    elig_g = pd.concat([to_gdf(make_valid(eligible.difference(industrial)), label).assign(industrial=0),
+                        to_gdf(industrial, label + " (industrial district)").assign(industrial=1)],
+                       ignore_index=True)
+    rev_g = to_gdf(review, "Outside buffer + medical office case by case")
 
     # main zone districts inside each candidate / possible polygon (for hover cards)
     zidx = zoning[["ZONE_DISTRICT", "geometry"]].reset_index(drop=True)
@@ -386,6 +404,7 @@ def main(refresh=False):
             "district_acres": round(dg.area / 43560, 1),
             "excluded_acres": round(dg.intersection(exclusion).area / 43560, 1),
             "eligible_likely_medical_acres": round(dg.intersection(eligible).area / 43560, 1),
+            "eligible_industrial_acres": round(dg.intersection(industrial).area / 43560, 1),
             "eligible_needs_review_acres": round(dg.intersection(review).area / 43560, 1),
             "sensitive_sites": int(sites.within(dg).sum()),
             "existing_fixed_saps": int(saps.within(dg).sum()),
@@ -418,7 +437,8 @@ def main(refresh=False):
 
     tot = denver_geom.area / 43560
     print(f"\nDenver total: {tot:,.0f} ac | excluded: {excl_g.acres.sum():,.0f} ac "
-          f"| eligible (likely medical zoning): {elig_g.acres.sum():,.0f} ac "
+          f"| eligible (medical office permitted): {elig_g.acres.sum():,.0f} ac "
+          f"(industrial {elig_g.loc[elig_g.industrial == 1, 'acres'].sum():,.0f}) "
           f"| needs zoning review: {rev_g.acres.sum():,.0f} ac")
     print(by_dist.to_string(index=False))
 
@@ -434,7 +454,8 @@ def build_static(denver, council, excl, elig, rev, sites, saps):
     fig, ax = plt.subplots(figsize=(12, 11))
     denver.plot(ax=ax, color="#f2f2f2", edgecolor="#333", linewidth=1)
     rev.plot(ax=ax, color="#f2c14e", alpha=0.75, linewidth=0)
-    elig.plot(ax=ax, color="#2a9d55", alpha=0.85, linewidth=0)
+    elig[elig.industrial == 0].plot(ax=ax, color="#2a9d55", alpha=0.85, linewidth=0)
+    elig[elig.industrial == 1].plot(ax=ax, color="#3aa7dc", alpha=0.85, linewidth=0)
     excl.plot(ax=ax, color="#d64545", alpha=0.35, linewidth=0)
     council.boundary.plot(ax=ax, color="#3b3b98", linewidth=1.2)
     for _, r in council.iterrows():
@@ -451,8 +472,9 @@ def build_static(denver, council, excl, elig, rev, sites, saps):
     from matplotlib.lines import Line2D
     ax.legend(handles=[
         Patch(color="#d64545", alpha=.35, label="Off-limits: within 1,000 ft of a school/childcare center"),
-        Patch(color="#2a9d55", label="Candidate area: clear of 1,000 ft + zoning likely fits"),
-        Patch(color="#f2c14e", label="Possible: clear of 1,000 ft, zoning unconfirmed"),
+        Patch(color="#2a9d55", label="Candidate area: clear of 1,000 ft + zoned for medical office"),
+        Patch(color="#3aa7dc", label="Candidate area on industrial land (I-A, I-B)"),
+        Patch(color="#f2c14e", label="Possible: clear of 1,000 ft, zoning is case by case"),
         Patch(facecolor="#f2f2f2", edgecolor="#999", label="Unshaded: clear of 1,000 ft, wrong zoning"),
         Line2D([], [], color="#3b3b98", label="City Council district"),
         Line2D([], [], marker="*", ls="", color="#6a1b9a", ms=14, label="Existing syringe program"),

@@ -65,7 +65,7 @@ Open questions went back to the partner. Answers received:
 | Public only? | **Public, charter and private.** | The ordinance does not restrict by school type. |
 | Lapsed childcare licenses? | **Excluded.** Kept: active Denver licenses plus every state-licensed (CDEC) center. | "Licensed only." 22 lapsed or pending city records were dropped. |
 | Measurement method | **Still open.** Interim approach: measure from school campus outlines where mapped, otherwise from points. | Waiting on CPD. |
-| Zoning | **Still open.** Interim: a preliminary three-tier classification (§6.8). | Waiting on CPD. |
+| Zoning | Use the code's rule for "Dental / Medical Office or Clinic" in every district (§6.8). **Still open:** whether a syringe program counts as that use. | Denver Zoning Code use tables; waiting on CPD for the use category. |
 
 ### School-by-school review (December 2026)
 
@@ -194,26 +194,36 @@ outside   = Denver − exclusion
 
 ### 6.8 Zoning classification (`classify_zoning`)
 
-Each of the 3,783 zone district polygons is put in one of three tiers using `ZONE_DIST_TYPE`
-plus pattern rules on `ZONE_DISTRICT`:
+The first version estimated which districts allow a clinic from their names. It now uses the code.
+For all 184 zone districts in the city, `zoning_medical_use.csv` records the use-table entry for
+"Dental / Medical Office or Clinic" (§ 11.12.4.6.B.1) and its citation. Sources are the Denver
+Zoning Code (Articles 3-9) and, for land never rezoned in 2010, Former Chapter 59.
 
-| Tier | Includes | Acres in Denver |
+| Tier | Rule | Acres in Denver |
 |---|---|---:|
-| **Likely allows medical** | Commercial and industrial mixed-use (C-MX, S-MX, U-MS, I-MX, M-IMX…), downtown (D-*), campus incl. health campus (CMP-*), former Chapter 59 business, hospital and gateway districts (B-*, H-*, GTWY, C-MU, T-MU) | 14,644 |
-| **Needs CPD review** (shown as "Possible") | PUDs; industrial I-A / I-B; Residential Mixed Use (*-RX); Residential Office (G-RO); former Chapter 59 R-MU, R-X, R-3-X, R-4, R-5 | 12,190 |
-| **Unlikely** | Single/two-unit and row-house residential, multi-unit residential, open space (OS-*, O-1), parking (P-1), Denver International Airport (DIA) | 72,000 |
+| **Permitted** | Allowed with a standard zoning permit (or by right in Former Chapter 59), and no waiver or condition on record | 17,495 |
+| **Case by case** (shown as "Possible") | PUDs; properties with a recorded waiver or condition; districts with public notice (G-RO, CMP-EI), size or setback limits (R-MU-20), or rules that vary by sub-area (Gateway) | 9,003 |
+| **Not permitted** | Listed as not permitted, or not listed | 72,336 |
 
-Two corrections came from reviewing the output instead of trusting the first rule set:
+What changed from the estimate:
 
-- DIA is typed "Commercial Mixed Use" in the source data. The first version therefore showed District 11 as 84% eligible, almost all of it airport land. DIA is now explicitly "unlikely."
-- Residential districts that permit some office uses (RX, G-RO, older R-MU/R-4/R-5) were moved from "unlikely" to "review," so CPD can rule on them rather than having them silently excluded.
+- **Added:** industrial I-A / I-B and residential mixed use (*-RX), which the tables allow.
+- **Removed:** D-CV, CMP-NWC-R, B-A-4, R-3-X and R-X (not permitted) and R-5 (city-run health centers only).
+- **Moved to case by case:** 6,119 acres of otherwise permitted land with a waiver or condition. The zoning layer records that one exists, not what it says.
+
+This shows where a medical office is allowed. Whether a syringe program *is* that use is CPD's call.
 
 ### 6.9 Overlay
 
 ```python
-candidate = outside ∩ union(likely zoning)
-possible  = (outside ∩ union(review zoning)) − candidate
+candidate = outside ∩ union(permitted zoning)
+possible  = (outside ∩ union(case-by-case zoning)) − candidate
+industrial = candidate ∩ union(permitted I-A / I-B zoning)   # subset, shaded separately
 ```
+
+Industrial candidate land (5,835 of 12,088 acres) meets the same rules but gets its own color and
+switch, since much of it is warehouses and rail yards. Industrial mixed use (I-MX) stays in the main
+group. The `industrial` field in `eligible_areas.geojson` carries the flag.
 
 Each result is exploded to single polygons. Slivers under 2,500 sq ft (about 50 × 50 ft, too
 small to hold a building) are dropped, and acreage is computed.
@@ -288,7 +298,7 @@ disk or from any static host.
 | 4 | Zoning stopped at 2,000 features | Server page size | Pagination with `resultOffset` |
 | 5 | `TopologyException` during overlay | Invalid source polygons (zoning, council, county) | `make_valid().buffer(0)` on inputs and intermediate results |
 | 6 | Council table crashed with a NaN district number | Two at-large seats are stored as citywide polygons with no district number | Filter `DIST_NUM.notna()` |
-| 7 | District 11 showed 84% eligible | DIA typed as "Commercial Mixed Use" | DIA forced to "unlikely" |
+| 7 | District 11 showed 84% eligible | DIA typed as "Commercial Mixed Use" | DIA set to "not permitted" |
 | 8 | Map tiles said "Access blocked" | OSM tile policy rejects referrer-less `file://` requests | Esri tiles |
 | 9 | "Streets" basemap showed "API KEY REQUIRED" | CARTO's raster basemaps now require a key | Esri World Street Map |
 | 10 | 60 public schools had no grade level | City-layer duplicates more than 150 ft from the NCES point weren't merged | Name-based matching and keyword fallback; 9 unknown remain, mostly private or preschool records mislabeled as public |
@@ -305,7 +315,7 @@ disk or from any static host.
 
 Three test scripts ship with the repo and all pass on the published build.
 
-**`tests/verify_outputs.py`** (33 checks, run against independent computations):
+**`tests/verify_outputs.py`** (35 checks, run against independent computations):
 
 1. Every cached layer's record count equals the live server's count (12 layers).
 2. All exported polygons are valid (3 layers).
@@ -351,7 +361,7 @@ python -m http.server 8765 -d docs &
 
 | When this happens | Change this |
 |---|---|
-| CPD confirms which zone districts allow the use | Edit the tier rules in `classify_zoning()` (`denver_sap_buffer.py`) and rerun |
+| CPD names a different use category, or changes a district's rule | Edit `zoning_medical_use.csv` and rerun |
 | CPD says distance is measured property line to property line | Join childcare points to Denver parcels (`ODC_PROP_PARCELS_A`) and buffer the parcel polygons, the same way school campuses are handled |
 | The city decides only elementary schools count | Filter `sites` to `level == "Elementary"` before buffering |
 | The partner shortlists addresses | Use the map's search, or add a CSV of addresses to geocode and test in the pipeline |

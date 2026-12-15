@@ -33,34 +33,35 @@ explaining it, or search an address for a full verdict.
 | | Acres | Share of Denver |
 |---|---:|---:|
 | **Off-limits:** within 1,000 ft of a school or licensed childcare center | 29,470 | 30% |
-| **Candidate areas:** clear of the 1,000 ft rule, zoning likely allows a clinic | 8,607 | 8.7% |
-| **Possible:** clear of the 1,000 ft rule, zoning needs a CPD ruling | 9,139 | 9.2% |
-| Clear of the 1,000 ft rule, but zoned residential, park or airport | 51,821 | 52% |
+| **Candidate areas:** clear of the 1,000 ft rule, zoning code allows a medical office or clinic | 12,088 | 12% |
+| &nbsp;&nbsp;&nbsp;of which on industrial land (I-A, I-B), shaded blue on the map | 5,835 | 5.9% |
+| **Possible:** clear of the 1,000 ft rule, zoning is case by case (custom zoning, waivers, extra review) | 5,500 | 5.6% |
+| Clear of the 1,000 ft rule, but the zoning code does not allow a medical office or clinic | 51,979 | 52% |
 
 *Denver County: 99,037 acres. Buffered sites: 237 schools (117 elementary) and 504 licensed childcare centers, including 60 just across the county line whose buffers reach into Denver.*
 
 Candidate land by City Council district:
 
-| District | Candidate acres | Possible acres | % of district that is a candidate area |
-|---:|---:|---:|---:|
-| 1 | 438 | 266 | 7.6% |
-| 2 | 525 | 412 | 6.6% |
-| 3 | 649 | 601 | 10.9% |
-| 4 | 1,000 | 128 | 14.9% |
-| 5 | 396 | 275 | 6.0% |
-| 6 | 316 | 111 | 5.3% |
-| 7 | 746 | 581 | 13.1% |
-| 8 | 1,434 | 3,631 | 13.0% |
-| 9 | 871 | 1,846 | 11.6% |
-| 10 | 370 | 138 | 13.5% |
-| 11 | 1,858 | 1,150 | 5.6% |
+| District | Candidate acres | Of which industrial | Possible acres | % of district that is a candidate area |
+|---:|---:|---:|---:|---:|
+| 1 | 508 | 143 | 196 | 8.8% |
+| 2 | 808 | 305 | 117 | 10.2% |
+| 3 | 1,113 | 573 | 137 | 18.8% |
+| 4 | 533 | 0 | 535 | 7.9% |
+| 5 | 268 | 0 | 404 | 4.1% |
+| 6 | 275 | 23 | 97 | 4.6% |
+| 7 | 1,247 | 512 | 81 | 21.9% |
+| 8 | 3,868 | 2,561 | 1,197 | 35.2% |
+| 9 | 2,600 | 1,718 | 111 | 34.5% |
+| 10 | 311 | 0 | 172 | 11.4% |
+| 11 | 555 | 0 | 2,453 | 1.7% |
 
 **Why the existing programs aren't in candidate areas:** the Harm Reduction Action Center
 (112 E 8th Ave) is 554 ft from a school and operates under a 2025 Board of Public Health
 variance, which the map correctly shows as off-limits. Access Point (936 E 18th Ave) clears the
-1,000 ft rule but is zoned G-RO-5 (Residential Office), a district this screen marks as
-"possible" pending CPD. That a program operates there suggests CPD may allow the use in
-Residential Office zoning.
+1,000 ft rule but is zoned G-RO-5 (Residential Office), where the
+zoning code allows a medical office but calls for permit review with public notice, so the map
+marks it "possible."
 
 ## What the map does
 
@@ -84,10 +85,10 @@ Childcare (Denver + CDEC)┼─► clean · filter · tag grade levels ──►
 School campus polygons ──┘                                              │
                                                                         ▼
 Denver boundary ─────────────────────────────────────────► Off-limits zone = ∪ buffers ∩ Denver
-Zoning (3,783 districts) ──► classify: likely / unconfirmed / unlikely ──┐
+Zoning (3,783 districts) ──► use tables: permitted / case by case / no ─┐
                                                                          ▼
-                         Candidate = (Denver − off-limits) ∩ likely zoning
-                         Possible  = (Denver − off-limits) ∩ unconfirmed zoning
+                         Candidate = (Denver − off-limits) ∩ permitted zoning
+                         Possible  = (Denver − off-limits) ∩ case-by-case zoning
                                                                          │
 Council districts ──► acreage per district ◄─────────────────────────────┤
                                                                          ▼
@@ -111,7 +112,7 @@ python -m venv .venv && source .venv/bin/activate && pip install -r requirements
 python denver_sap_buffer.py            # downloads data on first run (~14 MB), builds docs/
 python denver_sap_buffer.py --refresh  # force a fresh download of every source
 
-python tests/verify_outputs.py         # data / geometry verification (33 checks)
+python tests/verify_outputs.py         # data / geometry verification (35 checks)
 python tests/browser_test.py           # headless-Chrome UI, hover/click and 400-point stress tests
 node tests/real_mouse_test.mjs [url]   # moves a real Chrome mouse over the map (default: live site)
 ```
@@ -124,6 +125,7 @@ visit http://localhost:8000.
 ```
 denver_sap_buffer.py      analysis pipeline: download → clean → buffer → overlay → outputs
 web_map.py                packages results as compact GeoJSON and renders the web map
+zoning_medical_use.csv    medical-office rule and code citation for all 184 zone districts
 school_review.csv         site-by-site decisions on records in the school lists, with evidence
 templates/map_template.html   Leaflet/Turf front end (HTML/CSS/JS) the data is injected into
 tests/verify_outputs.py   independent checks of the outputs against brute-force geometry
@@ -165,7 +167,7 @@ A January 2025 Council bill to remove the distance requirement was vetoed, and t
 
 ## Limitations
 
-- **Zoning is a preliminary read.** Districts are grouped by whether they *likely* allow a clinic or medical office. CPD has not yet confirmed which use category a syringe program falls under.
+- **Zoning assumes a syringe program counts as a "Dental / Medical Office or Clinic."** The zones come from the code's use tables, but CPD has not confirmed that use category. About half of the candidate acres are industrial (I-A, I-B): allowed by the code, but not always practical for clients, so the map shades them blue and they can be switched off.
 - **Measurement method is unconfirmed.** Buffers are drawn from school campus outlines where mapped and from geocoded points otherwise. CPD may measure property line to property line.
 - **Point accuracy:** childcare centers are geocoded addresses. A site within roughly 50–100 ft of a buffer edge should be treated as borderline (the map flags these).
 - **School review:** every school-list record was screened against § 24-157(c) (see METHODOLOGY §3). Private schools without evidence of closure were kept, not individually confirmed as open.

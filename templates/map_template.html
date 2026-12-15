@@ -157,7 +157,7 @@
     <header>
       <div class="kicker">Siting screen · DRMC § 24-157(c)</div>
       <h1>Denver Harm Reduction Map</h1>
-      <p>Land at least <b>1,000 ft</b> from every K-12 school and licensed childcare center, filtered by zoning that likely allows a medical use.</p>
+      <p>Land at least <b>1,000 ft</b> from every K-12 school and licensed childcare center, in zoning that allows a medical office or clinic.</p>
     </header>
 
     <section class="about">
@@ -184,7 +184,7 @@
       <div class="stats" id="stats"></div>
       <div class="bar" id="bar"></div>
       <div class="barlbl"><span>Share of Denver's land area</span><span id="bartot"></span></div>
-      <div class="barkey"><span><i style="background:#10b981"></i>Candidate</span><span><i style="background:#fbbf24"></i>Possible</span><span><i style="background:#ef4444;opacity:.7"></i>Off-limits</span><span><i style="background:#cbd5e1"></i>Wrong zoning</span></div>
+      <div class="barkey"><span><i style="background:#10b981"></i>Candidate</span><span><i style="background:#38bdf8"></i>Candidate, industrial</span><span><i style="background:#fbbf24"></i>Possible</span><span><i style="background:#ef4444;opacity:.7"></i>Off-limits</span><span><i style="background:#cbd5e1"></i>Wrong zoning</span></div>
     </section>
 
     <section>
@@ -200,7 +200,7 @@
     <section>
       <h2>By City Council district</h2>
       <table id="dtable"></table>
-      <div class="hint"><b>Candidate</b> = green acres, <b>Possible</b> = yellow acres, <b>% cand.</b> = share of the district that is green. Click a column to sort, a row to zoom.</div>
+      <div class="hint"><b>Cand.</b> = candidate acres (green + blue), <b>Indust.</b> = the blue part, <b>Poss.</b> = possible acres (yellow), <b>% cand</b> = share of the district that is green or blue. Click a column to sort, a row to zoom.</div>
     </section>
 
     <section>
@@ -210,6 +210,8 @@
         <a href="data/eligible_needs_zoning_review.geojson" download>Possible areas <span>GeoJSON</span></a>
         <a href="data/exclusion_zone_1000ft.geojson" download>1,000 ft off-limits zone <span>GeoJSON</span></a>
         <a href="data/sensitive_sites_deduplicated.csv" download>Schools &amp; childcare centers <span>CSV</span></a>
+        <a href="data/medical_office_zoning.geojson" download>Medical office zoning <span>GeoJSON</span></a>
+        <a href="data/zoning_medical_use.csv" download>Zoning rule by district <span>CSV</span></a>
         <a href="data/school_review.csv" download>School-by-school review <span>CSV</span></a>
         <a href="data/eligible_area_by_council_district.csv" download>Acres by council district <span>CSV</span></a>
         <a href="denver_sap_siting_map.png" target="_blank" rel="noopener">Static map <span>PNG</span></a>
@@ -225,7 +227,7 @@
           <li><b>Schools:</b> elementary, middle &amp; high schools (the code says "elementary and/or secondary"). Each record was reviewed: closed or moved schools, a therapy clinic and unlicensed daycares were removed, and preschools with a license count as childcare centers (<a href="data/school_review.csv" download>decision list</a>). Covers: public, charter &amp; private (NCES EDGE + Denver Open Data). Buffers are drawn from school points <i>and</i> school campus polygons, so measurement is effectively from the property line where a campus is mapped.</li>
           <li><b>Childcare centers:</b> licensed centers only: active Denver child care licenses plus state-licensed (CDEC) centers, school-age centers &amp; preschool programs. Lapsed/pending city licenses are excluded. Family child care homes are shown but <i>not</i> buffered, since the code says "center."</li>
           <li><b>Cross-border:</b> schools and centers in neighboring cities within 1,000 ft of the county line are included.</li>
-          <li><b>Zoning:</b> a <i>preliminary</i> grouping. Mixed-use, main street, downtown, campus and former Chapter 59 business/hospital districts = likely; PUDs, industrial (I-A/I-B), Residential Mixed Use (RX), Residential Office (G-RO) and former R-MU/R-X/R-4/R-5 = unconfirmed; other residential, open space, parking and DIA = unlikely. Community Planning &amp; Development makes the official determination.</li>
+          <li><b>Zoning:</b> read from the use tables of the Denver Zoning Code and Former Chapter 59 for "Dental / Medical Office or Clinic" (<a href="data/zoning_medical_use.csv" download>rule and citation for every district</a>). <i>Candidate</i> = allowed with a standard zoning permit and no waiver or condition on record. <i>Possible</i> = allowed only with notice, size or setback limits, or the property has custom (PUD) zoning, a waiver or a condition. This assumes a syringe program counts as that use, which Community Planning &amp; Development has not confirmed.</li>
           <li><b>Precision:</b> official distances are measured by CPD. Treat anything within ~50 ft of a buffer edge as borderline.</li>
         </ul>
       </details>
@@ -311,10 +313,15 @@ const excl = L.geoJSON(D.exclusion, {renderer:polyR,
   style:{color:'#dc2626', weight:.8, opacity:.55, fillColor:'#ef4444', fillOpacity:.22}});
 const ELIG_STYLE = {color:'#047857', weight:1, opacity:.9, fillColor:'#10b981', fillOpacity:.5};
 const REV_STYLE  = {color:'#d97706', weight:1, opacity:.85, dashArray:'3 3', fillColor:'#fbbf24', fillOpacity:.42};
-const elig = L.geoJSON(D.eligible, {renderer:polyR, style:ELIG_STYLE});
+const IND_STYLE  = {color:'#0369a1', weight:1, opacity:.9, fillColor:'#38bdf8', fillOpacity:.5};
+const elig = L.geoJSON(D.eligible, {renderer:polyR, style:ELIG_STYLE, filter:f=>!f.properties.industrial});
+const ind  = L.geoJSON(D.eligible, {renderer:polyR, style:IND_STYLE,  filter:f=>!!f.properties.industrial});
 const rev  = L.geoJSON(D.review,   {renderer:polyR, style:REV_STYLE});
 
-const ZC = {'Likely allows medical':'#10b981','Needs CPD review':'#fbbf24','Unlikely (residential / open space / airport)':'#94a3b8'};
+const ZC = {'Permitted':'#10b981','Case by case':'#fbbf24','Not permitted':'#94a3b8'};
+const zoneRule = z => (D.zrules[z.properties.ZONE_DISTRICT] || ['Not in the rule table; ask CPD','—']);
+const IND_NOTE = 'This is an industrial district: check transit, sidewalks and neighbors before relying on it.';
+const RESTRICTED = 'This property has a waiver or condition on record that may limit its uses. Check the rezoning ordinance.';
 const zoning = L.geoJSON(D.zoning, {renderer:polyR,
   // unlikely districts get no fill (outline only) so the layer doesn't wash the map gray
   style:f=>{ const unl = ZC[f.properties.medical_class]==='#94a3b8' || !ZC[f.properties.medical_class];
@@ -397,19 +404,19 @@ const councilRow = ll => { const c = findIn(IDX.council, ptOf(ll));
   return ['Council district', c ? `${c.properties.DIST_NUM} · ${esc(c.properties.DIST_REP)}` : '—']; };
 const progRow = mi => (mi!=null && isFinite(mi)) ? ['Nearest existing program', `${(+mi).toFixed(2)} mi`] : null;
 
-hoverable(elig, (f)=>{ const p=f.properties; return card('#059669', 'Candidate area', [
+[elig, ind].forEach(g=>hoverable(g, (f, ll)=>{ const p=f.properties; return card(p.industrial ? '#0369a1' : '#059669', p.industrial ? 'Candidate area — industrial land' : 'Candidate area', [
     ['Size', `${p.acres<1 ? p.acres.toFixed(2) : fmt(p.acres)} acres`],
-    ['Zoning', esc(p.zones||'—')],
+    ...codeRows(ll),
     ['Council district', p.council_district ? `${p.council_district} · ${esc(p.council_rep)}` : '—'],
     progRow(p.mi_to_nearest_existing_sap)],
-  'Clear of the 1,000 ft rule and the zoning likely allows a clinic. Confirm with CPD.'); },
-  {weight:3, fillOpacity:.68});
-hoverable(rev, (f)=>{ const p=f.properties; return card('#d97706', 'Possible — zoning unconfirmed', [
+  'Clear of the 1,000 ft rule, and the zoning code allows a medical office or clinic here. Confirm with CPD that a syringe program counts as that use.' + (p.industrial ? ' '+IND_NOTE : '')); },
+  {weight:3, fillOpacity:.68}));
+hoverable(rev, (f, ll)=>{ const p=f.properties; return card('#d97706', 'Possible — zoning is case by case', [
     ['Size', `${p.acres<1 ? p.acres.toFixed(2) : fmt(p.acres)} acres`],
-    ['Zoning', esc(p.zones||'—')],
+    ...codeRows(ll),
     ['Council district', p.council_district ? `${p.council_district} · ${esc(p.council_rep)}` : '—'],
     progRow(p.mi_to_nearest_existing_sap)],
-  'Clear of the 1,000 ft rule, but CPD needs to say whether a clinic is allowed in this zoning.'); },
+  'Clear of the 1,000 ft rule, but a clinic here depends on site-specific zoning, a waiver or condition, or extra review.'); },
   {weight:3, fillOpacity:.6});
 hoverable(excl, (f, ll)=>{ const n = nearestSensitive(ptOf(ll));
   let who = '—';
@@ -418,17 +425,24 @@ hoverable(excl, (f, ll)=>{ const n = nearestSensitive(ptOf(ll));
       who = `${esc(p.name)} <span class="mut">(${t})</span>`; }
     else who = `${esc(n.f.properties.name||'School')} <span class="mut">(school property)</span>`; }
   return card('#dc2626', 'Off-limits — within 1,000 ft', [
-    ['Closest school / center', who], ['Distance', n.d===0 ? 'on school property' : `${fmt(n.d)} ft`], councilRow(ll)],
+    ['Closest school / center', who], ['Distance', n.d===0 ? 'on school property' : `${fmt(n.d)} ft`],
+    ...(map.hasLayer(zoning) ? codeRows(ll) : []), councilRow(ll)],
     'Too close to a school or licensed childcare center. Would need a Board of Public Health variance.'); },
   {weight:2, opacity:.9, fillOpacity:.3});
 hoverable(denverFill, (f, ll)=>{ const z = findIn(IDX.zoning, ptOf(ll));
   return card('#64748b', 'Clear of 1,000 ft · wrong zoning', [
     ['Zone district', z ? esc(z.properties.ZONE_DISTRICT) : 'none (street right-of-way)'], councilRow(ll)],
-    z ? 'Passes the distance rule, but zoned for houses/apartments, parks or the airport, where a clinic is very unlikely to be allowed.' : 'Streets and rights-of-way have no zone district.'); });
-hoverable(zoning, (f)=>{ const p=f.properties; return card(ZC[p.medical_class]==='#94a3b8' ? '#64748b' : (p.medical_class==='Needs CPD review' ? '#d97706' : '#059669'),
-    `Zone district ${esc(p.ZONE_DISTRICT)}`, [['Type', esc(p.ZONE_DIST_TYPE||'—')], ['Could a clinic go here?',
-      p.medical_class==='Likely allows medical' ? 'Likely' : p.medical_class==='Needs CPD review' ? 'Unclear — ask CPD' : 'Unlikely']],
-    'Preliminary read; CPD makes the official call.'); }, {weight:2, opacity:.9});
+    z ? 'Passes the distance rule, but the zoning code does not allow a medical office or clinic here.' : 'Streets and rights-of-way have no zone district.'); });
+// zoning rule at the clicked point: district, what its use table says, and the citation
+function codeRows(ll){ const z = findIn(IDX.zoning, ptOf(ll)); if(!z) return [];
+  const [note,cite] = zoneRule(z);
+  return [['Zone district', esc(z.properties.ZONE_DISTRICT)],
+    ['Zoning code says', z.properties.restricted && z.properties.medical_class==='Case by case' ? `${esc(note)}, <b>but</b> this property has a waiver or condition on record` : esc(note)],
+    ['Source', `<span class="mut" style="max-width:none">${esc(cite)}</span>`]]; }
+hoverable(zoning, (f)=>{ const p=f.properties, [note,cite]=zoneRule(f);
+  return card(p.medical_class==='Permitted' ? '#059669' : p.medical_class==='Case by case' ? '#d97706' : '#64748b',
+    `Zone district ${esc(p.ZONE_DISTRICT||'—')}`, [['Medical office or clinic', esc(p.medical_class)], ['What the code says', esc(note)]],
+    (p.restricted && p.medical_class!=='Not permitted' ? RESTRICTED+' ' : '') + 'Source: ' + esc(cite)); }, {weight:2, opacity:.9});
 hoverable(campus, (f)=>card('#1e3a8a', 'School property', [['School', esc(f.properties.name||'—')]],
     'The 1,000 ft is measured from the edge of this outline.'), {weight:2.5, fillOpacity:.3});
 hoverable(councilShade, (f)=>{ const p=f.properties; return card('#3730a3', `Council District ${p.DIST_NUM}`, [
@@ -444,20 +458,28 @@ const nPub = D.sites.features.filter(f=>f.properties.category==='Public school (
 const nPriv = D.sites.features.filter(f=>f.properties.category==='Private school').length;
 const LAYERS = [
   {h:'Where a program could go'},
-  {id:'elig', t:'Candidate areas', sub:'Clear of the 1,000 ft rule · zoning likely fits',
-   sw:'<span class="sw" style="background:#10b981;opacity:.75;border:1.5px solid #047857"></span>', l:elig, on:true, c:fmt(S.eligible_acres)+' ac',
-   what:'Land at least 1,000 ft from every school and licensed childcare center <i>and</i> in a zone district that most likely allows a clinic or medical office (mixed-use, main street, downtown, campus).',
-   why:'These are the best places to start looking for a building. Zoning still has to be confirmed with Community Planning &amp; Development (CPD).'},
-  {id:'rev', t:'Possible — zoning unconfirmed', sub:'Clear of the 1,000 ft rule · zoning unclear',
+  {id:'elig', t:'Candidate areas', sub:'Clear of the 1,000 ft rule · zoned for a medical office',
+   sw:'<span class="sw" style="background:#10b981;opacity:.75;border:1.5px solid #047857"></span>', l:elig, on:true, c:fmt(S.eligible_acres-S.industrial_acres)+' ac',
+   what:'Land at least 1,000 ft from every school and licensed childcare center <i>and</i> where the zoning code allows a medical office or clinic with a standard zoning permit, with no waiver or condition on record. Industrial land is shown separately below.',
+   why:'These are the best places to start looking for a building. Community Planning &amp; Development (CPD) still has to confirm that a syringe program counts as a medical office or clinic.'},
+  {id:'ind', t:'Candidate areas on industrial land', sub:'Same rules met · zoned I-A or I-B',
+   sw:'<span class="sw" style="background:#38bdf8;opacity:.75;border:1.5px solid #0369a1"></span>', l:ind, on:true, c:fmt(S.industrial_acres)+' ac',
+   what:'Candidate land in the industrial districts (I-A light industrial, I-B general industrial). The zoning code allows a medical office or clinic here with a standard zoning permit, the same as the green areas.',
+   why:'The zoning works, but much of this land is warehouses, rail yards and truck routes, which can be hard for clients to reach. Turn it off to see only the non-industrial options.'},
+  {id:'rev', t:'Possible — zoning is case by case', sub:'Clear of the 1,000 ft rule · depends on the site',
    sw:'<span class="sw" style="background:#fbbf24;opacity:.7;border:1.5px dashed #d97706"></span>', l:rev, on:true, c:fmt(S.review_acres)+' ac',
-   what:'Land that passes the 1,000 ft rule but sits where it isn\'t clear whether a clinic is allowed: PUDs (custom, site-specific zoning), industrial districts, and residential districts that permit some offices (Residential Mixed Use, Residential Office, and older R-MU/R-4/R-5 districts).',
-   why:'This land could become a candidate area or be ruled out once CPD answers the zoning question.'},
+   what:'Land that passes the 1,000 ft rule where a medical office or clinic depends on the property: custom zoning (PUDs), properties with a waiver or condition on record, and districts that add public notice, size or setback limits (such as Residential Office).',
+   why:'A specific address here may still work, but someone has to read its ordinance or ask CPD first.'},
   {id:'excl', t:'Off-limits — within 1,000 ft', sub:'Too close to a school or childcare center',
    sw:'<span class="sw" style="background:#ef4444;opacity:.4;border:1px solid #dc2626"></span>', l:excl, on:true, c:fmt(S.excluded_acres)+' ac',
    what:'Every spot within 1,000 ft of a school (measured from the school\'s property outline where mapped, otherwise its point) or a licensed childcare center, including ones just across the county line.',
    why:'Under DRMC § 24-157(c) a program can\'t operate here unless the Board of Public Health grants a variance (as it did for HRAC in 2025).'},
+  {id:'zoning', t:'Zoned for a medical office or clinic', sub:'What the zoning code says for every property',
+   sw:'<span class="sw" style="background:linear-gradient(90deg,#10b981 50%,#fbbf24 50%)"></span>', l:zoning, on:false, c:fmt(S.zoned_acres)+' ac',
+   what:'Every zone district in Denver, colored by whether its use table allows a "Dental / Medical Office or Clinic". Green = allowed with a standard zoning permit. Yellow = case by case. Outline only = not allowed. Click a district for the rule and its citation.',
+   why:'It shows the zoning on its own, including inside the 1,000 ft off-limits areas, which is useful if a variance is sought. Candidate and possible areas are this layer minus the off-limits zone.'},
   {note:true, sw:'<span class="sw" style="background:#fff;border:1px solid #cbd5e1"></span>', t:'Unshaded land in Denver', sub:'Clear of 1,000 ft, but wrong zoning',
-   what:'Land that passes the 1,000 ft rule but is zoned residential, park/open space, or airport, where a clinic is very unlikely to be allowed.',
+   what:'Land that passes the 1,000 ft rule but where the zoning code does not allow a medical office or clinic: mostly houses, apartments, parks and the airport.',
    why:'Explains the blank areas: they aren\'t missing data, they just fail the zoning screen.'},
 
   {h:'What creates the 1,000 ft buffer'},
@@ -497,12 +519,8 @@ const LAYERS = [
    why:'Council members matter for community support. Use it to see which districts have candidate land.'},
   {id:'shade', t:'Districts shaded by candidate land', sub:'Darker = more room',
    sw:'<span class="sw" style="background:linear-gradient(90deg,#e0e7ff,#4338ca)"></span>', l:councilShade, on:false,
-   what:'Colors each council district by the share of its land that is a candidate area (green).',
+   what:'Colors each council district by the share of its land that is a candidate area (green or blue).',
    why:'A quick view of which districts offer the most siting options.'},
-  {id:'zoning', t:'Zoning: could a clinic go here?', sub:'Our preliminary read of every zone district',
-   sw:'<span class="sw" style="background:linear-gradient(90deg,#10b981 50%,#fbbf24 50%)"></span>', l:zoning, on:false,
-   what:'The zoning input behind the map: every Denver zone district, colored by our read of whether a clinic is allowed. Green = likely (commercial and mixed-use), yellow = unclear (PUD, industrial, or residential districts that allow some offices), no color, just an outline = unlikely (houses and apartments, parks, the airport). The candidate and possible layers are this layer minus the 1,000 ft off-limits zone. Click a district to see its zone code.',
-   why:'Unlike the result layers, it also shows zoning inside the off-limits areas (useful if a variance is sought) and the boundary of each individual district (useful when asking CPD about a specific zone). The grouping is an estimate until CPD confirms which districts allow the use.'},
   {id:'homes', t:'Home daycares (reference only)', sub:'Not part of the buffer',
    sw:'<span class="dot" style="background:#a16207"></span>', l:homes, on:false, c:S.n_homes,
    what:'Licensed family child care homes: daycare run out of a residence.',
@@ -536,14 +554,15 @@ LAYERS.forEach(o=>{
 /* ------------------------------------------------------------------ stats */
 const pct = v => 100*v/S.total_acres;
 document.getElementById('stats').innerHTML = `
-  <div class="stat g"><div class="v">${fmt(S.eligible_acres)}</div><div class="l">acres of <b>candidate areas</b><br>(clear of 1,000 ft + zoning fits)</div></div>
-  <div class="stat a"><div class="v">${fmt(S.review_acres)}</div><div class="l">acres <b>possible</b><br>(zoning unconfirmed)</div></div>
+  <div class="stat g"><div class="v">${fmt(S.eligible_acres)}</div><div class="l">acres of <b>candidate areas</b><br>(${fmt(S.industrial_acres)} on industrial land)</div></div>
+  <div class="stat a"><div class="v">${fmt(S.review_acres)}</div><div class="l">acres <b>possible</b><br>(zoning is case by case)</div></div>
   <div class="stat r"><div class="v">${pct(S.excluded_acres).toFixed(0)}%</div><div class="l">of Denver <b>off-limits</b><br>(within 1,000 ft · ${fmt(S.excluded_acres)} ac)</div></div>
   <div class="stat n"><div class="v">${fmt(S.n_schools + S.n_childcare)}</div><div class="l">${fmt(S.n_schools)} schools + ${fmt(S.n_childcare)}<br>childcare centers buffered</div></div>`;
 const other = S.total_acres - S.eligible_acres - S.review_acres - S.excluded_acres;
 document.getElementById('bar').innerHTML =
-  `<span style="width:${pct(S.eligible_acres)}%;background:#10b981" title="Candidate areas"></span>`+
-  `<span style="width:${pct(S.review_acres)}%;background:#fbbf24" title="Possible — zoning unconfirmed"></span>`+
+  `<span style="width:${pct(S.eligible_acres-S.industrial_acres)}%;background:#10b981" title="Candidate areas"></span>`+
+  `<span style="width:${pct(S.industrial_acres)}%;background:#38bdf8" title="Candidate areas on industrial land"></span>`+
+  `<span style="width:${pct(S.review_acres)}%;background:#fbbf24" title="Possible — zoning is case by case"></span>`+
   `<span style="width:${pct(S.excluded_acres)}%;background:#ef4444;opacity:.7" title="Off-limits — within 1,000 ft"></span>`+
   `<span style="width:${pct(other)}%;background:#cbd5e1" title="Clear of 1,000 ft, wrong zoning"></span>`;
 document.getElementById('bartot').textContent = `${fmt(S.total_acres)} ac total`;
@@ -552,16 +571,15 @@ document.getElementById('foot').innerHTML = `Data: Denver Open Data Catalog (zon
 /* ------------------------------------------------------------------ district table */
 const rows = D.council.features.map(f=>f.properties);
 let sortKey='eligible_likely_medical_acres', sortDir=-1;
-const COLS = [['DIST_NUM','District'],['eligible_likely_medical_acres','Candidate ac'],['eligible_needs_review_acres','Possible ac'],['pct_eligible_likely','% cand.']];
+const COLS = [['DIST_NUM','District'],['eligible_likely_medical_acres','Cand.'],['eligible_industrial_acres','Indust.'],['eligible_needs_review_acres','Poss.'],['pct_eligible_likely','% cand']];
 function drawTable(){
   rows.sort((a,b)=> sortKey==='DIST_NUM' ? sortDir*(a.DIST_NUM-b.DIST_NUM) : sortDir*(a[sortKey]-b[sortKey]));
-  const mx = Math.max(...rows.map(r=>r.pct_eligible_likely));
   document.getElementById('dtable').innerHTML =
     '<tr>'+COLS.map(([k,t])=>`<th data-k="${k}" class="${k===sortKey?'sorted':''}">${t}${k===sortKey?(sortDir<0?' ↓':' ↑'):''}</th>`).join('')+'</tr>'+
     rows.map(r=>`<tr class="d ${selDist===r.DIST_NUM?'on':''}" data-d="${r.DIST_NUM}">
       <td><span class="pill">${r.DIST_NUM}</span>${esc(r.DIST_REP)}</td>
-      <td>${fmt(r.eligible_likely_medical_acres)}</td><td>${fmt(r.eligible_needs_review_acres)}</td>
-      <td>${r.pct_eligible_likely.toFixed(1)}<span class="mini" style="width:${18*r.pct_eligible_likely/mx}px"></span></td></tr>`).join('');
+      <td>${fmt(r.eligible_likely_medical_acres)}</td><td>${fmt(r.eligible_industrial_acres)}</td><td>${fmt(r.eligible_needs_review_acres)}</td>
+      <td>${r.pct_eligible_likely.toFixed(1)}%</td></tr>`).join('');
   document.querySelectorAll('#dtable th').forEach(th=>th.onclick=()=>{const k=th.dataset.k; sortDir = (k===sortKey)? -sortDir : -1; sortKey=k; drawTable();});
   document.querySelectorAll('#dtable tr.d').forEach(tr=>tr.onclick=()=>selectDistrict(+tr.dataset.d));
 }
@@ -616,7 +634,7 @@ function check(lat, lng, label){
   const inDen = !!findIn(IDX.denver, pt);
   const near = nearestSensitive(pt);
   const isExcl = inDen && !!findIn(IDX.excl, pt);
-  const isElig = inDen && !isExcl && !!findIn(IDX.elig, pt);
+  const isElig = inDen && !isExcl && findIn(IDX.elig, pt);
   const isRev  = inDen && !isExcl && !isElig && !!findIn(IDX.rev, pt);
   const z = findIn(IDX.zoning, pt);
   const cd = findIn(IDX.council, pt);
@@ -633,9 +651,9 @@ function check(lat, lng, label){
   let v;
   if(!inDen) v={c:'#475569', t:'Outside Denver County', s:'This screen covers the City & County of Denver only.'};
   else if(isExcl) v={c:'#dc2626', t:'Off-limits — within 1,000 ft', s:'Too close to a school or childcare center. Would need a Board of Public Health variance.'};
-  else if(isElig) v={c:'#059669', t:'Candidate area', s:'Clear of the 1,000 ft rule and zoning likely fits. Confirm the use with CPD.'};
-  else if(isRev) v={c:'#d97706', t:'Possible — zoning unconfirmed', s:'Clear of the 1,000 ft rule, but the zoning (PUD, industrial or residential-office) may or may not allow a clinic. Ask CPD.'};
-  else v={c:'#64748b', t:'Clear of 1,000 ft, wrong zoning', s: z ? 'Residential, open space or airport zone district.' : 'No zone district here (likely street right-of-way).'};
+  else if(isElig) v={c: isElig.properties.industrial ? '#0369a1' : '#059669', t: isElig.properties.industrial ? 'Candidate area — industrial land' : 'Candidate area', s:'Clear of the 1,000 ft rule, and the zoning code allows a medical office or clinic. Confirm with CPD that a syringe program counts as that use.' + (isElig.properties.industrial ? ' '+IND_NOTE : '')};
+  else if(isRev) v={c:'#d97706', t:'Possible — zoning is case by case', s: 'Clear of the 1,000 ft rule. ' + (z && z.properties.restricted ? RESTRICTED : z ? esc(zoneRule(z)[0]) + '.' : 'Ask CPD about the zoning.')};
+  else v={c:'#64748b', t:'Clear of 1,000 ft, wrong zoning', s: z ? 'The zoning code does not allow a medical office or clinic here.' : 'No zone district here (likely street right-of-way).'};
 
   let nearTxt = '—';
   if(near.f){
@@ -649,7 +667,7 @@ function check(lat, lng, label){
       ${label?row('Location', esc(label)):row('Location', `${lat.toFixed(5)}, ${lng.toFixed(5)}`)}
       ${row('Nearest school / center', nearTxt)}
       ${row('Distance', near.d===0 ? 'On a school campus' : `${fmt(near.d)} ft`)}
-      ${row('Zone district', z ? `${esc(z.properties.ZONE_DISTRICT)} <span style="font-weight:400;color:#64748b">· ${z.properties.medical_class.replace(' (residential / open space / airport)','')}</span>` : '—')}
+      ${row('Zone district', z ? `${esc(z.properties.ZONE_DISTRICT)} <span style="font-weight:400;color:#64748b">· medical office: ${z.properties.medical_class.toLowerCase()}</span>` : '—')}
       ${row('Council district', cd ? `${cd.properties.DIST_NUM} · ${esc(cd.properties.DIST_REP)}` : '—')}
       ${row('Nearest existing program', isFinite(sapD) ? `${esc(sapN)} · ${sapD.toFixed(2)} mi` : '—')}
       ${border?'<div class="warn">Borderline: within ~100 ft of the 1,000 ft line. Get an official measurement from CPD before relying on this.</div>':''}

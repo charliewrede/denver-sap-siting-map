@@ -162,7 +162,7 @@ def build_web_map(out_path, denver, council, zoning, excl, elig, rev, sites, cam
     camp["name"] = camp.geometry.apply(lambda g: sch.loc[sch.distance(g).idxmin(), "name"])
 
     council_j = council.merge(by_dist, left_on="DIST_NUM", right_on="council_district")
-    zoning_s = zoning[["ZONE_DISTRICT", "ZONE_DIST_TYPE", "medical_class", "geometry"]].copy()
+    zoning_s = zoning[["ZONE_DISTRICT", "ZONE_DIST_TYPE", "medical_class", "restricted", "geometry"]].copy()
     zoning_s["ZONE_DISTRICT"] = zoning_s["ZONE_DISTRICT"].fillna("—")
 
     # inverse mask: a big box minus Denver, to dim everything outside the county
@@ -173,7 +173,7 @@ def build_web_map(out_path, denver, council, zoning, excl, elig, rev, sites, cam
                                           maxy + 200000).difference(dg)], crs=denver.crs)
 
     sap_props = [c for c in ["name", "address", "note"] if c in saps]
-    elig_props = ["acres", "zones", "council_district", "council_rep", "mi_to_nearest_existing_sap"]
+    elig_props = ["acres", "zones", "council_district", "council_rep", "mi_to_nearest_existing_sap", "industrial"]
     elig_props = [p for p in elig_props if p in elig]
 
     # Simplify the three result layers once, then make them mutually exclusive
@@ -186,6 +186,8 @@ def build_web_map(out_path, denver, council, zoning, excl, elig, rev, sites, cam
     ex_u = excl_w.union_all()
     elig_w = _simp(elig)
     elig_w["geometry"] = elig_w.geometry.difference(ex_u).apply(_polygonal)
+    ind = elig_w["industrial"] == 1
+    elig_w.loc[~ind, "geometry"] = elig_w[~ind].geometry.difference(elig_w[ind].union_all()).apply(_polygonal)
     rev_w = _simp(rev)
     rev_w["geometry"] = rev_w.geometry.difference(ex_u.union(elig_w.union_all())).apply(_polygonal)
 
@@ -194,12 +196,14 @@ def build_web_map(out_path, denver, council, zoning, excl, elig, rev, sites, cam
         "total_acres": round(tot),
         "excluded_acres": round(excl.acres.sum()),
         "eligible_acres": round(elig.acres.sum()),
+        "industrial_acres": round(elig.loc[elig.industrial == 1, "acres"].sum()),
         "review_acres": round(rev.acres.sum()),
         "n_schools": int(sites_d["category"].str.contains("school").sum()),
         "n_elem": int((sites_d["level"] == "Elementary").sum()),
         "n_childcare": int((sites_d["category"] == "Childcare center").sum()),
         "n_campus": int(len(campus)),
         "n_homes": int(len(homes_d)),
+        "zoned_acres": round(zoning.loc[zoning["medical_class"] == "Permitted", "geometry"].union_all().area / 43560),
         "buffer_ft": buffer_ft,
         "built": date.today().strftime("%b %d, %Y"),
         "mobile_note": mobile_note,
@@ -209,19 +213,23 @@ def build_web_map(out_path, denver, council, zoning, excl, elig, rev, sites, cam
         "denver": to_geojson(denver.assign(n=1), ["n"], simplify_ft=15),
         "mask": to_geojson(mask.assign(n=1), ["n"], simplify_ft=15, nd=5),
         "council": to_geojson(council_j, ["DIST_NUM", "DIST_REP", "district_acres", "excluded_acres",
-                                          "eligible_likely_medical_acres", "eligible_needs_review_acres",
+                                          "eligible_likely_medical_acres", "eligible_industrial_acres",
+                                          "eligible_needs_review_acres",
                                           "pct_eligible_likely", "sensitive_sites", "existing_fixed_saps"],
                               simplify_ft=15),
         "exclusion": to_geojson(excl_w, ["acres"]),
         "eligible": to_geojson(elig_w, elig_props),
-        "review": to_geojson(rev_w, elig_props),
-        "zoning": to_geojson(zoning_s, ["ZONE_DISTRICT", "ZONE_DIST_TYPE", "medical_class"],
+        "review": to_geojson(rev_w, [p for p in elig_props if p != "industrial"]),
+        "zoning": to_geojson(zoning_s, ["ZONE_DISTRICT", "ZONE_DIST_TYPE", "medical_class", "restricted"],
                              simplify_ft=8, nd=6),
         "campus": to_geojson(camp, ["name"], simplify_ft=4),
         "sites": to_geojson(sites_d, ["name", "aka", "category", "address", "sources", "inside_denver",
                                       "grades", "level"]),
         "homes": to_geojson(homes_d, ["name", "address"]),
         "saps": to_geojson(saps, sap_props),
+        # per-district rule behind the zoning layer: [note, citation]
+        "zrules": {r.zone_district: [r.note, r.citation] for r in pd.read_csv(
+            Path(__file__).resolve().parent / "zoning_medical_use.csv", keep_default_na=False).itertuples()},
         "stats": stats,
     }
     html = TEMPLATE.read_text(encoding="utf-8")

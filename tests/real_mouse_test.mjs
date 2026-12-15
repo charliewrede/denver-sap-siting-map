@@ -42,12 +42,17 @@ try {
     const big = (fc, key) => { for (const f of fc.features.slice().sort((a,b)=>(b.properties.acres||0)-(a.properties.acres||0))) {
         const p = turf.pointOnFeature(f); if (turf.booleanPointInPolygon(p, f) && !others[key].some(ix=>findIn(ix,p))) return f; } };
     const site = D.sites.features.find(f=>f.properties.inside_denver && f.properties.category==='Childcare center');
-    return {elig:c2(big(D.eligible,'eligible')), rev:c2(big(D.review,'review')), excl:[site.geometry.coordinates[1]+0.0012, site.geometry.coordinates[0]], site:[site.geometry.coordinates[1], site.geometry.coordinates[0]]}; })()`);
-  const expect = { elig: 'Candidate area', rev: 'Possible', excl: 'Off-limits', site: 'Childcare center' };
+    const only = v => ({features:D.eligible.features.filter(f=>!!f.properties.industrial===v)});
+    // zoning layer: a district that does not allow a clinic, clear of every result layer
+    const zf = D.zoning.features.find(f=>{ if(f.properties.ZONE_DISTRICT!=='D-CV' && f.properties.medical_class!=='Not permitted') return false;
+      const p=turf.pointOnFeature(f); return turf.booleanPointInPolygon(p,f) && findIn(IDX.zoning,p)===f && ![IDX.elig,IDX.rev,IDX.excl].some(ix=>findIn(ix,p)); });
+    return {elig:c2(big(only(false),'eligible')), ind:c2(big(only(true),'eligible')), zoning:c2(zf), rev:c2(big(D.review,'review')), excl:[site.geometry.coordinates[1]+0.0012, site.geometry.coordinates[0]], site:[site.geometry.coordinates[1], site.geometry.coordinates[0]]}; })()`);
+  const expect = { elig: 'Candidate area', ind: 'Candidate area — industrial', zoning: 'Zone district', rev: 'Possible', excl: 'Off-limits', site: 'Childcare center' };
   for (const k of Object.keys(expect)) {
     const xy = await evaluate(`(async()=>{ map.setView([${pts[k]}], 16, {animate:false}); await new Promise(r=>setTimeout(r,500));
       ${k==='site' ? '' : "Object.values(siteLayers).forEach(g=>map.removeLayer(g)); map.removeLayer(saps);"}
       ${k==='site' ? "Object.values(siteLayers).forEach(g=>g.addTo(map)); saps.addTo(map);" : ''}
+      ${k==='zoning' ? 'zoning.addTo(map);' : 'map.removeLayer(zoning);'}
       await new Promise(r=>setTimeout(r,200));
       const p=map.latLngToContainerPoint([${pts[k]}]), r=map.getContainer().getBoundingClientRect(); return [r.left+p.x, r.top+p.y]; })()`);
     // move the real mouse: away, then a few steps onto the target, like a hand would
@@ -65,7 +70,11 @@ try {
     const head = await evaluate(popHead);
     if (process.env.DEBUG) console.log('  debug', k, JSON.stringify(await evaluate(`(()=>{const pt=turf.point([${pts[k][1]},${pts[k][0]}]);
       return {inElig:!!findIn(IDX.elig,pt), inRev:!!findIn(IDX.rev,pt), inExcl:!!findIn(IDX.excl,pt), hovered: polyR._hoveredLayer && polyR._hoveredLayer.feature && Object.keys(polyR._hoveredLayer.feature.properties).join(','), pops: document.querySelectorAll('.leaflet-popup.hpop').length};})()`)));
-    T(head.startsWith(expect[k]), `click on ${k} opens popup: ${head}`);
+    T(head.startsWith(expect[k]) && (k!=='elig' || head==='Candidate area'), `click on ${k} opens popup: ${head}`);
+    if (['elig','ind','rev','zoning'].includes(k)) {
+      const body = await evaluate("[...document.querySelectorAll('.leaflet-popup.hpop .hb')].pop()?.innerText || ''");
+      T(/code says/i.test(body) && /source/i.test(body), `popup for ${k} shows the zoning rule and its source: ${body.replace(/\s+/g,' ').slice(0,260)}`);
+    }
   }
   T(errors.length === 0, `no JS exceptions ${errors.join(' | ')}`);
 } catch (e) { console.log('FAIL harness: ' + e.stack); fails++; }

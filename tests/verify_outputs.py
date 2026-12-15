@@ -126,6 +126,15 @@ def main(offline):
     zoning = gpd.read_file(RAW / "zoning.geojson").to_crs(F)
     zoning["geometry"] = zoning.geometry.make_valid().buffer(0)
     zoning["cls"] = m.classify_zoning(zoning)
+    table = pd.read_csv(m.ZONING_USE, keep_default_na=False)
+    missing = set(zoning.ZONE_DISTRICT.dropna()) - set(table.zone_district)
+    check(not missing, f"every zone district has a medical-office rule and citation {missing or ''}")
+    check((table.citation != "").all(), f"all {len(table)} zoning rules carry a citation")
+    eg = load("eligible_areas").to_crs(F)
+    zi = zoning[(zoning.cls == "Permitted") & m.is_industrial(zoning)].union_all()
+    rp = eg.representative_point()
+    bad = int((rp.within(zi.buffer(0.5)) != (eg.industrial == 1)).sum())
+    check(bad == 0, f"industrial flag matches the zoning layer on all {len(eg)} candidate polygons ({bad} wrong)")
     pg = gpd.GeoDataFrame(geometry=pts, crs=F)
     j = gpd.sjoin(pg, zoning[["cls", "geometry"]], how="left", predicate="within")
     j = j[~j.index.duplicated()]
@@ -139,8 +148,8 @@ def main(offline):
         in_ex = ex.contains(p)
         buf_bad += (d < m.BUFFER_FT) != in_ex
         cls = j.iloc[i]["cls"]
-        el_bad += ((not in_ex) and cls == "Likely allows medical") != el.contains(p)
-        rv_bad += ((not in_ex) and cls == "Needs CPD review") != rv.contains(p)
+        el_bad += ((not in_ex) and cls == "Permitted") != el.contains(p)
+        rv_bad += ((not in_ex) and cls == "Case by case") != rv.contains(p)
     n = len(pts) - skipped
     check(buf_bad == 0, f"buffer agrees with brute-force distance at {n} random points ({buf_bad} mismatches)")
     check(el_bad == 0, f"candidate areas agree with zoning re-classification ({el_bad} mismatches)")
