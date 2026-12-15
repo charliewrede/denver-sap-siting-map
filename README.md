@@ -33,8 +33,8 @@ explaining it, or search an address for a full verdict.
 | | Acres | Share of Denver |
 |---|---:|---:|
 | **Off-limits:** within 1,000 ft of a school or licensed childcare center | 29,740 | 30% |
-| **Candidate areas:** clear of the 1,000 ft rule, zoning likely allows a clinic | 8,560 | 8.6% |
-| **Possible:** clear of the 1,000 ft rule, zoning needs a CPD ruling | 9,141 | 9.2% |
+| **Candidate areas:** clear of the 1,000 ft rule, zoning likely allows a clinic | 8,565 | 8.6% |
+| **Possible:** clear of the 1,000 ft rule, zoning needs a CPD ruling | 9,136 | 9.2% |
 | Clear of the 1,000 ft rule, but zoned residential, park or airport | 51,596 | 52% |
 
 *Denver County: 99,037 acres. Buffered sites: 292 schools (124 public elementary) and 496 licensed childcare centers, including 62 just across the county line whose buffers reach into Denver.*
@@ -49,7 +49,7 @@ Candidate land by City Council district:
 | 4 | 985 | 128 | 14.6% |
 | 5 | 396 | 275 | 6.0% |
 | 6 | 315 | 111 | 5.3% |
-| 7 | 733 | 586 | 12.9% |
+| 7 | 737 | 581 | 13.0% |
 | 8 | 1,434 | 3,631 | 13.0% |
 | 9 | 871 | 1,846 | 11.6% |
 | 10 | 368 | 138 | 13.4% |
@@ -84,7 +84,7 @@ Childcare (Denver + CDEC)┼─► clean · filter · tag grade levels ──►
 School campus polygons ──┘                                              │
                                                                         ▼
 Denver boundary ─────────────────────────────────────────► Off-limits zone = ∪ buffers ∩ Denver
-Zoning (3,781 districts) ──► classify: likely / unconfirmed / unlikely ──┐
+Zoning (3,783 districts) ──► classify: likely / unconfirmed / unlikely ──┐
                                                                          ▼
                          Candidate = (Denver − off-limits) ∩ likely zoning
                          Possible  = (Denver − off-limits) ∩ unconfirmed zoning

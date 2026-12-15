@@ -79,7 +79,7 @@ last-edit date.
 |---|---|---:|---|
 | `county` | Denver `County_Boundary__Area_` (layer 28) | 12 | Filter `COUNTY = 'Denver'`. |
 | `council` | `ODC_ADMN_COUNCILDIST_A` (3) | 13 | 11 districts plus 2 at-large seats (whole city), which are dropped. |
-| `zoning` | `ODC_ZONE_ZONING_A` (209) | 3,781 | Edited Nov 2026. More than the 2,000-record page size, so pagination is required. |
+| `zoning` | `ODC_ZONE_ZONING_A` (209) | 3,783 | Edited Dec 9, 2026. More than the 2,000-record page size, so pagination is required. |
 | `den_pub_schools` | `ODC_EDU_PUBLICSCHOOLS_P` (258) | 220 | Messy: admin buildings, blank names, out-of-county sites, no grade levels. Used only as a supplement. |
 | `den_priv_schools` | `ODC_EDU_NONPUBLICSCHOOLS_P` (256) | 88 | |
 | `den_pub_campus` / `den_priv_campus` | `…SCHOOLSAREA_A` (259 / 257) | 175 / 88 | School grounds polygons, so distance can be measured from the property edge. |
@@ -168,13 +168,13 @@ outside   = Denver − exclusion
 
 ### 6.8 Zoning classification (`classify_zoning`)
 
-Each of the 3,781 zone district polygons is put in one of three tiers using `ZONE_DIST_TYPE`
+Each of the 3,783 zone district polygons is put in one of three tiers using `ZONE_DIST_TYPE`
 plus pattern rules on `ZONE_DISTRICT`:
 
 | Tier | Includes | Acres in Denver |
 |---|---|---:|
-| **Likely allows medical** | Commercial and industrial mixed-use (C-MX, S-MX, U-MS, I-MX, M-IMX…), downtown (D-*), campus incl. health campus (CMP-*), former Chapter 59 business, hospital and gateway districts (B-*, H-*, GTWY, C-MU, T-MU) | 14,637 |
-| **Needs CPD review** (shown as "Possible") | PUDs; industrial I-A / I-B; Residential Mixed Use (*-RX); Residential Office (G-RO); former Chapter 59 R-MU, R-X, R-3-X, R-4, R-5 | 12,195 |
+| **Likely allows medical** | Commercial and industrial mixed-use (C-MX, S-MX, U-MS, I-MX, M-IMX…), downtown (D-*), campus incl. health campus (CMP-*), former Chapter 59 business, hospital and gateway districts (B-*, H-*, GTWY, C-MU, T-MU) | 14,644 |
+| **Needs CPD review** (shown as "Possible") | PUDs; industrial I-A / I-B; Residential Mixed Use (*-RX); Residential Office (G-RO); former Chapter 59 R-MU, R-X, R-3-X, R-4, R-5 | 12,190 |
 | **Unlikely** | Single/two-unit and row-house residential, multi-unit residential, open space (OS-*, O-1), parking (P-1), Denver International Airport (DIA) | 72,000 |
 
 Two corrections came from reviewing the output instead of trusting the first rule set:
