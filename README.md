@@ -57,7 +57,7 @@ Candidate land by City Council district:
 | 11 | 555 | 0 | 2,453 | 1.7% |
 
 **Why the existing programs aren't in candidate areas:** the Harm Reduction Action Center
-(112 E 8th Ave) is 554 ft from a school and operates under a 2025 Board of Public Health
+(112 E 8th Ave) is about 438 ft from a school's property line and operates under a 2025 Board of Public Health
 variance, which the map correctly shows as off-limits. Access Point (936 E 18th Ave) clears the
 1,000 ft rule but is zoned G-RO-5 (Residential Office), where the
 zoning code allows a medical office but calls for permit review with public notice, so the map
