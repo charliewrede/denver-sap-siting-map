@@ -1,8 +1,16 @@
-# Where can a syringe access program operate in Denver?
+# Denver Harm Reduction Map
 
 **Live map → https://charliewrede.github.io/denver-sap-siting-map/**
 
 [![Interactive siting map](docs/preview.png)](https://charliewrede.github.io/denver-sap-siting-map/)
+
+## What are the primary goals of this map?
+
+The interactive map helps harm reduction agencies in the City and County of Denver identify areas where they could consider opening a fixed-site syringe access program (SAP). It applies Denver’s siting criteria in a consistent, transparent way. These criteria include a limit of three programs, a minimum distance of 1,000 feet from schools and childcare centers, and zoning that permits health care uses.
+
+The map provides a shared starting point for evaluating potential locations. Agencies can use it to narrow their property search and weigh the results alongside community preferences, partner expertise, and other information about individual sites before making a real estate decision.
+
+## Overview
 
 A geospatial siting screen built for a community partner who is looking for a location for a
 syringe access program (SAP, also called a needle exchange) in Denver, Colorado. Denver's
@@ -141,6 +149,18 @@ METHODOLOGY.md            full build documentation
 Legal basis: Denver Revised Municipal Code, Chapter 24, Article V, § 24-157(c), as cited in the
 [Board of Public Health minutes of May 22, 2025](https://www.denvergov.org/files/assets/public/v/1/public-health-and-environment/documents/bphe/bphe-special-meeting-minutes-may-22-2025.pdf).
 A January 2025 Council bill to remove the distance requirement was vetoed, and the veto stood.
+
+## Sources
+
+- *Denver Revised Municipal Code*, ch. 24, art. V, §§ 24-157–24-158. [Municode](https://library.municode.com/co/denver/codes/code_of_ordinances)
+- Denver Board of Public Health & Environment. (2019, February 7). *Rules and regulations governing syringe access and treatment referral programs (SAPs)*. City and County of Denver. [Program rules](https://denvergov.org/files/assets/public/v/1/public-health-and-environment/documents/bphe/2-7-19_rulesregs_governingsyringe-accessprograms.pdf)
+- Colorado Department of Public Health and Environment. (2026, February 6). *CDEC Colorado licensed childcare providers* [Data set]. Colorado Geospatial Portal. [Licensed provider locations](https://geodata.colorado.gov/datasets/ba8161673d734074a081006adc7ea496_0)
+- *Denver Zoning Code*, art. 11, § 11.12.4.6(B)(1) (as amended through May 7, 2026). [Denver Zoning Code](https://denvergov.org/files/assets/public/community-planning-and-development/documents/zoning/denver-zoning-code/denver_zoning_code_article11_use_limitations.pdf)
+- Denver Community Planning and Development. (n.d.). *E-permits application guide*. City and County of Denver. [Zoning letters and permits](https://denvergov.org/Government/Agencies-Departments-Offices/Agencies-Departments-Offices-Directory/Community-Planning-and-Development/E-permits/E-permits-Application-Guide)
+- Denver Board of Public Health & Environment. (2022, June 21). *Rules and regulations governing hearings before the Board of Public Health & Environment*. City and County of Denver. [Hearing and variance rules](https://denvergov.org/files/assets/public/v/1/public-health-and-environment/documents/bphe/rules-regulations_governinghearings_beforeboardofpublichealthandenvironment_6.21.22.pdf)
+- Denver Department of Public Health & Environment. (n.d.). *Board of Public Health & Environment*. City and County of Denver. [Variance filing instructions](https://denvergov.org/Government/Agencies-Departments-Offices/Agencies-Departments-Offices-Directory/Public-Health-Environment/About-Us/Board-of-Public-Health-Environment)
+- Denver Clerk and Recorder, Elections Division. (n.d.). *Election data and maps*. City and County of Denver. [City Council district boundaries](https://denvergov.org/Government/Agencies-Departments-Offices/Agencies-Departments-Offices-Directory/Denver-Clerk-and-Recorder/Elections-Division/Election-Data-and-Maps)
+- Personal communication, December 8, 2026.
 
 ## Limitations
 

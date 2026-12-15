@@ -419,7 +419,7 @@ def build_static(denver, council, excl, elig, rev, sites, saps):
         Line2D([], [], color="#3b3b98", label="City Council district"),
         Line2D([], [], marker="*", ls="", color="#6a1b9a", ms=14, label="Existing syringe program"),
     ], loc="upper left", fontsize=10, framealpha=.95)
-    ax.set_title("Denver SAP siting screen — 1,000 ft from schools & childcare centers\n"
+    ax.set_title("Denver Harm Reduction Map — 1,000 ft from schools & childcare centers\n"
                  "(DIA area cropped; preliminary — zoning and distances subject to CPD verification)",
                  fontsize=13)
     ax.set_axis_off()

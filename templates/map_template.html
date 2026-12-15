@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Denver SAP Siting Screen — 1,000 ft Buffer</title>
+<title>Denver Harm Reduction Map</title>
 <meta name="description" content="Interactive siting screen for a syringe access program in Denver: land at least 1,000 ft from every K-12 school and licensed childcare center (DRMC § 24-157(c)), filtered by zoning. Built with Python, GeoPandas and Leaflet.">
 <meta property="og:type" content="website">
-<meta property="og:title" content="Where can a syringe access program operate in Denver?">
+<meta property="og:title" content="Denver Harm Reduction Map">
 <meta property="og:description" content="1,000 ft buffer analysis of schools and licensed childcare centers across Denver, with zoning and City Council district breakdowns.">
 <meta property="og:url" content="__SITE_URL__">
 <meta property="og:image" content="__SITE_URL__preview.png">
@@ -108,7 +108,8 @@
   .dl a{display:flex;justify-content:space-between;align-items:center;padding:8px 10px;border:1px solid var(--line);border-radius:8px;text-decoration:none;color:var(--ink);font-size:13px}
   .dl a:hover{border-color:var(--indigo);background:#eef2ff}
   .dl a span{font-size:11px;font-weight:700;color:var(--indigo);background:#eef2ff;border-radius:4px;padding:1px 6px}
-  .about p{font-size:12.5px;color:var(--ink2);margin:0 0 6px}
+  .sources li{overflow-wrap:anywhere}
+  .about p{font-size:12.5px;color:var(--ink2);margin:0 0 6px} .about details p{margin:8px 0}
   footer{padding:12px 20px 20px;font-size:11.5px;color:var(--muted)}
   /* map widgets */
   .dlabel{background:#fff;border:2px solid var(--indigo);color:var(--indigo);border-radius:50%;width:28px;height:28px;line-height:24px;text-align:center;font-weight:800;font-size:13px;box-shadow:0 1px 4px rgba(0,0,0,.25)}
@@ -155,9 +156,17 @@
   <aside id="side">
     <header>
       <div class="kicker">Siting screen · DRMC § 24-157(c)</div>
-      <h1>Where can a syringe access program operate in Denver?</h1>
+      <h1>Denver Harm Reduction Map</h1>
       <p>Land at least <b>1,000 ft</b> from every K-12 school and licensed childcare center, filtered by zoning that likely allows a medical use.</p>
     </header>
+
+    <section class="about">
+      <details>
+        <summary>What are the primary goals of this map?</summary>
+        <p>The interactive map helps harm reduction agencies in the City and County of Denver identify areas where they could consider opening a fixed-site syringe access program (SAP). It applies Denver’s siting criteria in a consistent, transparent way. These criteria include a limit of three programs, a minimum distance of 1,000 feet from schools and childcare centers, and zoning that permits health care uses.</p>
+        <p>The map provides a shared starting point for evaluating potential locations. Agencies can use it to narrow their property search and weigh the results alongside community preferences, partner expertise, and other information about individual sites before making a real estate decision.</p>
+      </details>
+    </section>
 
     <section>
       <h2>Check an address</h2>
@@ -217,6 +226,23 @@
           <li><b>Cross-border:</b> schools and centers in neighboring cities within 1,000 ft of the county line are included.</li>
           <li><b>Zoning:</b> a <i>preliminary</i> grouping. Mixed-use, main street, downtown, campus and former Chapter 59 business/hospital districts = likely; PUDs, industrial (I-A/I-B), Residential Mixed Use (RX), Residential Office (G-RO) and former R-MU/R-X/R-4/R-5 = unconfirmed; other residential, open space, parking and DIA = unlikely. Community Planning &amp; Development makes the official determination.</li>
           <li><b>Precision:</b> official distances are measured by CPD. Treat anything within ~50 ft of a buffer edge as borderline.</li>
+        </ul>
+      </details>
+    </section>
+    <section class="about">
+      <h2>About the data</h2>
+      <details>
+        <summary>Sources</summary>
+        <ul class="sources">
+          <li><i>Denver Revised Municipal Code</i>, ch. 24, art. V, §§ 24-157–24-158. <a href="https://library.municode.com/co/denver/codes/code_of_ordinances" target="_blank" rel="noopener">Municode</a></li>
+          <li>Denver Board of Public Health &amp; Environment. (2019, February 7). <i>Rules and regulations governing syringe access and treatment referral programs (SAPs)</i>. City and County of Denver. <a href="https://denvergov.org/files/assets/public/v/1/public-health-and-environment/documents/bphe/2-7-19_rulesregs_governingsyringe-accessprograms.pdf" target="_blank" rel="noopener">Program rules</a></li>
+          <li>Colorado Department of Public Health and Environment. (2026, February 6). <i>CDEC Colorado licensed childcare providers</i> [Data set]. Colorado Geospatial Portal. <a href="https://geodata.colorado.gov/datasets/ba8161673d734074a081006adc7ea496_0" target="_blank" rel="noopener">Licensed provider locations</a></li>
+          <li><i>Denver Zoning Code</i>, art. 11, § 11.12.4.6(B)(1) (as amended through May 7, 2026). <a href="https://denvergov.org/files/assets/public/community-planning-and-development/documents/zoning/denver-zoning-code/denver_zoning_code_article11_use_limitations.pdf" target="_blank" rel="noopener">Denver Zoning Code</a></li>
+          <li>Denver Community Planning and Development. (n.d.). <i>E-permits application guide</i>. City and County of Denver. <a href="https://denvergov.org/Government/Agencies-Departments-Offices/Agencies-Departments-Offices-Directory/Community-Planning-and-Development/E-permits/E-permits-Application-Guide" target="_blank" rel="noopener">Zoning letters and permits</a></li>
+          <li>Denver Board of Public Health &amp; Environment. (2022, June 21). <i>Rules and regulations governing hearings before the Board of Public Health &amp; Environment</i>. City and County of Denver. <a href="https://denvergov.org/files/assets/public/v/1/public-health-and-environment/documents/bphe/rules-regulations_governinghearings_beforeboardofpublichealthandenvironment_6.21.22.pdf" target="_blank" rel="noopener">Hearing and variance rules</a></li>
+          <li>Denver Department of Public Health &amp; Environment. (n.d.). <i>Board of Public Health &amp; Environment</i>. City and County of Denver. <a href="https://denvergov.org/Government/Agencies-Departments-Offices/Agencies-Departments-Offices-Directory/Public-Health-Environment/About-Us/Board-of-Public-Health-Environment" target="_blank" rel="noopener">Variance filing instructions</a></li>
+          <li>Denver Clerk and Recorder, Elections Division. (n.d.). <i>Election data and maps</i>. City and County of Denver. <a href="https://denvergov.org/Government/Agencies-Departments-Offices/Agencies-Departments-Offices-Directory/Denver-Clerk-and-Recorder/Elections-Division/Election-Data-and-Maps" target="_blank" rel="noopener">City Council district boundaries</a></li>
+          <li>Personal communication, December 8, 2026.</li>
         </ul>
       </details>
     </section>
