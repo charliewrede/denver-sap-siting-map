@@ -152,7 +152,7 @@ A January 2025 Council bill to remove the distance requirement was vetoed, and t
 
 ## Sources
 
-- *Denver Revised Municipal Code*, ch. 24, art. V, §§ 24-157–24-158. [Municode](https://library.municode.com/co/denver/codes/code_of_ordinances)
+- *Denver Revised Municipal Code*, ch. 24, art. V, §§ 24-157–24-158. [Municode](https://library.municode.com/co/denver/codes/code_of_ordinances?nodeId=TITIIREMUCO_CH24HESA_ARTVDI_DIV4QUNEEXTRREPR_S24-157REQUNEEXTRREPR)
 - Denver Board of Public Health & Environment. (2019, February 7). *Rules and regulations governing syringe access and treatment referral programs (SAPs)*. City and County of Denver. [Program rules](https://denvergov.org/files/assets/public/v/1/public-health-and-environment/documents/bphe/2-7-19_rulesregs_governingsyringe-accessprograms.pdf)
 - Colorado Department of Public Health and Environment. (2026, February 6). *CDEC Colorado licensed childcare providers* [Data set]. Colorado Geospatial Portal. [Licensed provider locations](https://geodata.colorado.gov/datasets/ba8161673d734074a081006adc7ea496_0)
 - *Denver Zoning Code*, art. 11, § 11.12.4.6(B)(1) (as amended through May 7, 2026). [Denver Zoning Code](https://denvergov.org/files/assets/public/community-planning-and-development/documents/zoning/denver-zoning-code/denver_zoning_code_article11_use_limitations.pdf)
