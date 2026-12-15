@@ -3,7 +3,8 @@ Denver Syringe Access Program (SAP) siting screen — 1,000 ft buffer analysis.
 
 Rule screened: DRMC Chapter 24, Article V, Sec. 24-157(c) — a qualified needle
 exchange / treatment referral program must operate at least 1,000 feet from any
-primary or secondary school or childcare center. (Variances: Board of Public Health.)
+elementary and/or secondary school (one that meets the state compulsory education laws) or
+licensed day care center. (Variances: Board of Public Health.)
 
 Second screen (preliminary): zone districts that likely allow a medical/clinic use.
 Community Planning & Development (CPD) makes the official call.
@@ -69,6 +70,9 @@ LAYERS = {
     "nces_private":      f"{NCES}/Private_School_Locations_Current/FeatureServer/0",
     "cdec_childcare":    CDEC,
 }
+
+# Site-by-site decisions on records in the school lists
+SCHOOL_REVIEW = Path(__file__).resolve().parent / "school_review.csv"
 
 # State-licensed provider types that count as a "childcare center" (not family homes).
 CDEC_CENTER_TYPES = {"Child Care Center", "School-Age Child Care Center", "Preschool Program"}
@@ -166,6 +170,39 @@ def load_existing_saps(refresh=False):
 NOT_MEDICAL_TYPES = {"Residential", "Open Space", "O-1"}   # O-1 = former Ch.59 open space
 LIKELY_MEDICAL_TYPES = {"Commercial Mixed Use", "Industrial Mixed Use"}
 REVIEW_TYPES = {"Industrial", "PUD"}  # I-A/I-B: medical office allowance uncertain
+
+
+def apply_school_review(sites):
+    """Apply the site-by-site review in school_review.csv (see METHODOLOGY section 3).
+
+    DRMC 24-157(c) protects an "elementary and/or secondary school meeting all the requirements
+    of the compulsory education laws of the state or a licensed day care center". Records in the
+    school lists that are neither are dropped ("remove"); preschools and daycares that hold a
+    license are relabelled ("childcare") and stay buffered. Unlisted schools are kept.
+    """
+    key = lambda d: list(zip(d["name"].str.strip(), d["address"].str.strip(), d["source"]))
+    rev = pd.read_csv(SCHOOL_REVIEW, keep_default_na=False)
+    rules = dict(zip(key(rev), rev.to_dict("records")))
+    sites = sites.copy()
+    sites["school_list"] = sites["category"].str.contains("school")
+    keys = key(sites)
+    stale = set(rules) - {k for k, sch in zip(keys, sites["school_list"]) if sch}
+    if stale:
+        print(f"  NOTE: {len(stale)} school_review.csv row(s) no longer match the source data: {sorted(stale)}")
+    hit = [rules.get(k) if sch else None for k, sch in zip(keys, sites["school_list"])]
+    for i, r in zip(sites.index, hit):
+        if r and r["new_name"]:
+            sites.loc[i, "name"] = r["new_name"]
+        if r and r["decision"] == "childcare":
+            sites.loc[i, ["category", "grades", "level"]] = ["Childcare center", "", ""]
+    # publish every school-list record with its decision, so the review can be checked
+    log = sites.loc[sites["school_list"], ["name", "address", "source"]].copy()
+    why = [r for r, sch in zip(hit, sites["school_list"]) if sch]
+    log["decision"] = [r["decision"] if r else "keep" for r in why]
+    log["reason"] = [r["reason"] if r else "Listed as an elementary/secondary school; no evidence it has closed or moved" for r in why]
+    log["evidence"] = [r["evidence"] if r else "Source listing" for r in why]
+    log.sort_values(["decision", "name"]).to_csv(OUT / "school_review.csv", index=False)
+    return sites[[not (r and r["decision"] == "remove") for r in hit]].reset_index(drop=True)
 
 
 def classify_zoning(z):
@@ -276,6 +313,7 @@ def main(refresh=False):
     ], ignore_index=True)
     sites = gpd.GeoDataFrame(sites, crs=CRS_FT)
     sites = sites[sites.distance(denver_geom) <= BUFFER_FT].reset_index(drop=True)
+    sites = apply_school_review(sites)
     sites["inside_denver"] = sites.within(denver_geom)
 
     homes = pd.concat([
@@ -288,7 +326,7 @@ def main(refresh=False):
     # school campus polygons that hold a school point (filters out admin parcels)
     campus = pd.concat([pub_campus, priv_campus], ignore_index=True)[["geometry"]]
     campus = gpd.GeoDataFrame(campus, crs=CRS_FT)
-    school_pts = sites[sites["category"].str.contains("school")]
+    school_pts = sites[sites["school_list"]]  # incl. licensed preschools on a mapped campus
     campus = campus[campus.geometry.apply(
         lambda g: school_pts.distance(g).min() <= 100 if g is not None else False)]
     print(f"Sensitive sites: {len(sites)} points ({sites.category.value_counts().to_dict()}), "

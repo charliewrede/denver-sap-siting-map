@@ -158,7 +158,7 @@ def build_web_map(out_path, denver, council, zoning, excl, elig, rev, sites, cam
 
     # label each campus polygon with the nearest school's name
     camp = campus.copy()
-    sch = sites_d[sites_d["category"].str.contains("school")].reset_index(drop=True)
+    sch = sites_d.reset_index(drop=True)  # schools, or a licensed preschool on its own campus
     camp["name"] = camp.geometry.apply(lambda g: sch.loc[sch.distance(g).idxmin(), "name"])
 
     council_j = council.merge(by_dist, left_on="DIST_NUM", right_on="council_district")

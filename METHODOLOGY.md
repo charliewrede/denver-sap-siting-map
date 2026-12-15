@@ -41,14 +41,14 @@ The first step was to pin down the actual rule rather than rely on a paraphrase.
 
 | Finding | Source |
 |---|---|
-| **DRMC Chapter 24, Article V, § 24-157(c)** requires a qualified needle exchange and treatment referral program "to operate at least 1,000 feet from any primary or secondary school or childcare center." | Denver Board of Public Health (BPHE) special meeting minutes, May 22, 2025 (Docket #25-11) |
+| **DRMC Chapter 24, Article V, § 24-157(c)** requires programs to operate at least 1,000 feet from "an elementary and/or secondary school meeting all the requirements of the compulsory education laws of the state or a licensed day care center, except for mobile outreach workers". | [Denver Revised Municipal Code](https://library.municode.com/co/denver/codes/code_of_ordinances?nodeId=TITIIREMUCO_CH24HESA_ARTVDI_DIV4QUNEEXTRREPR_S24-157REQUNEEXTRREPR) |
 | Variances are granted by the **Board of Public Health**. In May 2025 the Harm Reduction Action Center (HRAC) received one for 112 E 8th Ave, which is within 1,000 ft of a childcare center. | Same minutes |
 | In January 2025 City Council voted 8–5 to remove the distance requirement and the cap on the number of sites. **The Mayor vetoed the bill and Council did not override**, so the 1,000 ft rule still stands. | Colorado Politics / Denver Gazette / Axios coverage, Jan 2025 |
 | The ordinance does not say how the 1,000 ft is measured. Community Planning & Development (CPD) performs the measurement. | Partner meeting notes |
 | The facility must also sit in a zone district that allows a medical-type use (a CPD determination). | Partner meeting notes |
 
 The ordinance text was the single most important finding. The initial brief said "elementary
-schools," but the code says **primary *or secondary*** schools, so middle and high schools
+schools," but the code says **elementary *and/or secondary*** schools, so middle and high schools
 are buffered too.
 
 The full Municipal Code site (Municode) blocks automated access, so the operative sentence was
@@ -61,11 +61,36 @@ Open questions went back to the partner. Answers received:
 | Question | Decision | Rationale |
 |---|---|---|
 | Which childcare facilities? | **Licensed childcare centers only.** Family/home daycares are shown on the map but not buffered. | The ordinance says "childcare *center*"; the partner confirmed licensed centers only. |
-| Which schools? | **All elementary schools** (partner), plus middle and high schools. | The ordinance says "primary or secondary." |
+| Which schools? | **All elementary schools** (partner), plus middle and high schools. | The ordinance says "elementary and/or secondary." |
 | Public only? | **Public, charter and private.** | The ordinance does not restrict by school type. |
 | Lapsed childcare licenses? | **Excluded.** Kept: active Denver licenses plus every state-licensed (CDEC) center. | "Licensed only." 22 lapsed or pending city records were dropped. |
 | Measurement method | **Still open.** Interim approach: measure from school campus outlines where mapped, otherwise from points. | Waiting on CPD. |
 | Zoning | **Still open.** Interim: a preliminary three-tier classification (§6.8). | Waiting on CPD. |
+
+### School-by-school review (December 2026)
+
+The first version used the Board minutes' paraphrase ("primary or secondary school or childcare
+center"). The ordinance itself is narrower: a school must meet the state **compulsory education
+laws**, and a day care center must be **licensed**. Under C.R.S. § 22-33-104 that means a school
+serving children aged 6 to 17, or a private school teaching a basic academic education. Every
+record in the four school lists was screened against that text.
+
+| Decision | Records | Effect |
+|---|---:|---|
+| **Keep** | 498 | Elementary, middle or high school. Includes facility schools and private schools with no evidence of closure. |
+| **Reclassify as childcare** | 58 | Preschool, kindergarten or daycare, not a compulsory-age school, but a licensed day care center. **Still buffered**, including any mapped campus. |
+| **Remove** | 12 | Neither. Eight sites came off the map; the other four records are closed schools whose building still houses another school. |
+
+Sites removed: Columbian and Schmitt elementaries (closed 2025), the former locations of Summit
+Academy (5590 W Evans) and the French American School (2350 N Gaylord), St Francis de Sales
+(closed 2021), Evoke Behavioral Health (therapy clinic), and Dalton Gang Preschool and Family Flex
+(no current license). Together they returned 270 acres from the off-limits zone, 42 of them
+candidate acres.
+
+Licenses were checked by address against the state's live licensing report (updated December 10,
+2026). Decisions and evidence are in `school_review.csv`; the pipeline applies that file on every
+run and reports any row that no longer matches the source data. The full list is published as
+`docs/data/school_review.csv`.
 
 ## 4. Finding the data
 
@@ -127,7 +152,7 @@ work happens in this CRS, so "1,000" means 1,000 ft and areas convert directly t
 A school in Glendale (an enclave surrounded by Denver), Aurora or Englewood constrains Denver
 land within 1,000 ft of it. The Denver polygon is buffered by 1,000 ft, its bounding box is
 used to query NCES and CDEC, and every site within 1,000 ft of the county line is kept. That
-adds 62 out-of-county sites.
+adds 60 out-of-county sites.
 
 ### 6.4 Assembling the sensitive sites
 
@@ -139,7 +164,8 @@ by the `pts()` helper.
 - **Childcare centers:** Denver licenses with `LIC_TYPE = 'CHILD CARE'` and `LIC_STATUS = 'LICENSE ISSUED - ACTIVE'`, plus CDEC providers of type *Child Care Center*, *School-Age Child Care Center* or *Preschool Program*. Homes, camps and youth organizations are excluded.
 - **Family child care homes** go into a separate, unbuffered reference layer.
 
-Result: 1,383 raw site records (815 childcare, 434 public school, 134 private school).
+Result: 1,383 raw site records (815 childcare, 434 public school, 134 private school). After the
+school review (§3), 1,371 remain (873 childcare, 411 public school, 87 private school).
 
 ### 6.5 Grade levels (elementary vs. secondary)
 
@@ -154,7 +180,7 @@ Grade level affects only display. **Every school is buffered.**
 ### 6.6 School campus polygons
 
 Denver's campus polygons are used **only if a school point lies within 100 ft of them**, which
-filters out administrative parcels. Of 263 polygons, 261 qualify. Buffering the polygon
+filters out administrative parcels. Of 263 polygons, 257 qualify. Buffering the polygon
 measures 1,000 ft from the property edge, the conservative reading in case CPD measures
 property line to property line.
 
@@ -230,7 +256,7 @@ disk or from any static host.
 ### 7.2 Packaging the data (`web_map.py`)
 
 - **Simplification** (in feet, before reprojection): 4 ft for the buffer and result polygons, 8 ft for zoning, 15 ft for boundaries. Coordinates are snapped to a 6-decimal grid (about 10 cm) with `shapely.set_precision`, which keeps polygons valid, unlike plain rounding (see problem #18). After simplifying, each result layer has the layers above it subtracted (candidate minus off-limits, possible minus both), so a point on screen belongs to exactly one category. The file went from 9 MB (folium) to 3 MB.
-- **De-duplication for display** (`dedupe_sites`): points of the same type within 150 ft are merged, and same-named schools from different sources are merged up to 2,000 ft apart (a union-find over spatial clusters). NCES records take precedence for name and location. 1,383 records become 788 unique sites. The buffer itself always uses every record.
+- **De-duplication for display** (`dedupe_sites`): points of the same type within 150 ft are merged, and same-named schools from different sources are merged up to 2,000 ft apart (a union-find over spatial clusters). NCES records take precedence for name and location. 1,371 records become 741 unique sites. The buffer itself always uses every record.
 - **Campus labels:** each campus polygon takes the name of its nearest school, so the location check can say "Contemporary Learning Academy (campus edge)."
 - An **inverse mask** (a large box minus Denver) dims everything outside the county.
 
@@ -279,12 +305,12 @@ disk or from any static host.
 
 Three test scripts ship with the repo and all pass on the published build.
 
-**`tests/verify_outputs.py`** (32 checks, run against independent computations):
+**`tests/verify_outputs.py`** (33 checks, run against independent computations):
 
 1. Every cached layer's record count equals the live server's count (12 layers).
 2. All exported polygons are valid (3 layers).
 3. Candidate, possible and off-limits areas never overlap, and all lie within Denver (4 checks).
-4. **3,000 random points in Denver:** for each, the true distance to the nearest of all 1,644 buffer sources (site points and campus polygons) is computed by brute force (STRtree nearest). "Within 1,000 ft" must match membership in the exported exclusion zone. **0 mismatches** (4 points within 3 ft of the line skipped).
+4. **3,000 random points in Denver:** for each, the true distance to the nearest of all 1,628 buffer sources (site points and campus polygons) is computed by brute force (STRtree nearest). "Within 1,000 ft" must match membership in the exported exclusion zone. **0 mismatches** (4 points within 3 ft of the line skipped).
 5. The same points: candidate/possible membership must match re-applying `classify_zoning` to the raw zoning layer. **0 mismatches.**
 6. The polygons embedded in `index.html` itself: every feature of all 7 web layers is valid, and candidate, possible and off-limits overlap by less than 0.05 ac.
 

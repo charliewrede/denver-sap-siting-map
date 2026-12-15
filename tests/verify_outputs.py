@@ -103,10 +103,17 @@ def main(offline):
     camp = pd.concat([gpd.read_file(RAW / "den_pub_campus.geojson"),
                       gpd.read_file(RAW / "den_priv_campus.geojson")]).to_crs(F)
     camp["geometry"] = camp.geometry.make_valid().buffer(0)
-    sch = sites[sites.category.str.contains("school")]
+    sch = sites[sites.school_list.astype(bool)]
     camp = camp[camp.geometry.apply(lambda g: g is not None and sch.distance(g).min() <= 100)]
     src = list(sites.geometry) + list(camp.geometry)
     tree = STRtree(src)
+
+    # the site-by-site school review was applied
+    rev = pd.read_csv(m.SCHOOL_REVIEW, keep_default_na=False)
+    have = set(zip(sites.name.str.strip(), sites.address.str.strip(), sites.source))
+    gone = rev[rev.decision == "remove"]
+    left = [r["name"] for _, r in gone.iterrows() if (r["name"], r["address"].strip(), r["source"]) in have]
+    check(not left, f"all {len(gone)} removed school records are absent from the buffer sources {left or ''}")
 
     rng = np.random.default_rng(42)
     minx, miny, maxx, maxy = den.bounds

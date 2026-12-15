@@ -32,27 +32,27 @@ explaining it, or search an address for a full verdict.
 
 | | Acres | Share of Denver |
 |---|---:|---:|
-| **Off-limits:** within 1,000 ft of a school or licensed childcare center | 29,740 | 30% |
-| **Candidate areas:** clear of the 1,000 ft rule, zoning likely allows a clinic | 8,565 | 8.6% |
-| **Possible:** clear of the 1,000 ft rule, zoning needs a CPD ruling | 9,136 | 9.2% |
-| Clear of the 1,000 ft rule, but zoned residential, park or airport | 51,596 | 52% |
+| **Off-limits:** within 1,000 ft of a school or licensed childcare center | 29,470 | 30% |
+| **Candidate areas:** clear of the 1,000 ft rule, zoning likely allows a clinic | 8,607 | 8.7% |
+| **Possible:** clear of the 1,000 ft rule, zoning needs a CPD ruling | 9,139 | 9.2% |
+| Clear of the 1,000 ft rule, but zoned residential, park or airport | 51,821 | 52% |
 
-*Denver County: 99,037 acres. Buffered sites: 292 schools (124 public elementary) and 496 licensed childcare centers, including 62 just across the county line whose buffers reach into Denver.*
+*Denver County: 99,037 acres. Buffered sites: 237 schools (117 elementary) and 504 licensed childcare centers, including 60 just across the county line whose buffers reach into Denver.*
 
 Candidate land by City Council district:
 
 | District | Candidate acres | Possible acres | % of district that is a candidate area |
 |---:|---:|---:|---:|
-| 1 | 435 | 265 | 7.6% |
-| 2 | 514 | 410 | 6.5% |
+| 1 | 438 | 266 | 7.6% |
+| 2 | 525 | 412 | 6.6% |
 | 3 | 649 | 601 | 10.9% |
-| 4 | 985 | 128 | 14.6% |
+| 4 | 1,000 | 128 | 14.9% |
 | 5 | 396 | 275 | 6.0% |
-| 6 | 315 | 111 | 5.3% |
-| 7 | 737 | 581 | 13.0% |
+| 6 | 316 | 111 | 5.3% |
+| 7 | 746 | 581 | 13.1% |
 | 8 | 1,434 | 3,631 | 13.0% |
 | 9 | 871 | 1,846 | 11.6% |
-| 10 | 368 | 138 | 13.4% |
+| 10 | 370 | 138 | 13.5% |
 | 11 | 1,858 | 1,150 | 5.6% |
 
 **Why the existing programs aren't in candidate areas:** the Harm Reduction Action Center
@@ -111,7 +111,7 @@ python -m venv .venv && source .venv/bin/activate && pip install -r requirements
 python denver_sap_buffer.py            # downloads data on first run (~14 MB), builds docs/
 python denver_sap_buffer.py --refresh  # force a fresh download of every source
 
-python tests/verify_outputs.py         # data / geometry verification (32 checks)
+python tests/verify_outputs.py         # data / geometry verification (33 checks)
 python tests/browser_test.py           # headless-Chrome UI, hover/click and 400-point stress tests
 node tests/real_mouse_test.mjs [url]   # moves a real Chrome mouse over the map (default: live site)
 ```
@@ -124,6 +124,7 @@ visit http://localhost:8000.
 ```
 denver_sap_buffer.py      analysis pipeline: download → clean → buffer → overlay → outputs
 web_map.py                packages results as compact GeoJSON and renders the web map
+school_review.csv         site-by-site decisions on records in the school lists, with evidence
 templates/map_template.html   Leaflet/Turf front end (HTML/CSS/JS) the data is injected into
 tests/verify_outputs.py   independent checks of the outputs against brute-force geometry
 tests/browser_test.py     automated in-browser tests (headless Chrome)
@@ -167,6 +168,7 @@ A January 2025 Council bill to remove the distance requirement was vetoed, and t
 - **Zoning is a preliminary read.** Districts are grouped by whether they *likely* allow a clinic or medical office. CPD has not yet confirmed which use category a syringe program falls under.
 - **Measurement method is unconfirmed.** Buffers are drawn from school campus outlines where mapped and from geocoded points otherwise. CPD may measure property line to property line.
 - **Point accuracy:** childcare centers are geocoded addresses. A site within roughly 50–100 ft of a buffer edge should be treated as borderline (the map flags these).
+- **School review:** every school-list record was screened against § 24-157(c) (see METHODOLOGY §3). Private schools without evidence of closure were kept, not individually confirmed as open.
 - **Data currency:** each build pulls the latest data. The state childcare snapshot is dated December 2025, and the Denver layers were updated in 2026.
 
 ## License

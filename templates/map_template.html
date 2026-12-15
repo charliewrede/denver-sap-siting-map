@@ -210,6 +210,7 @@
         <a href="data/eligible_needs_zoning_review.geojson" download>Possible areas <span>GeoJSON</span></a>
         <a href="data/exclusion_zone_1000ft.geojson" download>1,000 ft off-limits zone <span>GeoJSON</span></a>
         <a href="data/sensitive_sites_deduplicated.csv" download>Schools &amp; childcare centers <span>CSV</span></a>
+        <a href="data/school_review.csv" download>School-by-school review <span>CSV</span></a>
         <a href="data/eligible_area_by_council_district.csv" download>Acres by council district <span>CSV</span></a>
         <a href="denver_sap_siting_map.png" target="_blank" rel="noopener">Static map <span>PNG</span></a>
       </div>
@@ -220,8 +221,8 @@
       <details>
         <summary>Method, assumptions &amp; caveats</summary>
         <ul>
-          <li><b>Rule:</b> DRMC Ch. 24, Art. V, § 24-157(c): a program must operate at least 1,000 ft from any primary or secondary school or childcare center. The Jan 2025 repeal was vetoed, so the rule stands. Variances go to the Board of Public Health (e.g., HRAC, Docket #25-11, May 2025).</li>
-          <li><b>Schools:</b> all elementary schools plus middle &amp; high schools (the code says "primary or secondary"): public, charter &amp; private (NCES EDGE + Denver Open Data). Buffers are drawn from school points <i>and</i> school campus polygons, so measurement is effectively from the property line where a campus is mapped.</li>
+          <li><b>Rule:</b> DRMC Ch. 24, Art. V, § 24-157(c): a program must operate at least 1,000 ft from “an elementary and/or secondary school meeting all the requirements of the compulsory education laws of the state or a licensed day care center, except for mobile outreach workers”. The Jan 2025 repeal was vetoed, so the rule stands. Variances go to the Board of Public Health (e.g., HRAC, Docket #25-11, May 2025).</li>
+          <li><b>Schools:</b> elementary, middle &amp; high schools (the code says "elementary and/or secondary"). Each record was reviewed: closed or moved schools, a therapy clinic and unlicensed daycares were removed, and preschools with a license count as childcare centers (<a href="data/school_review.csv" download>decision list</a>). Covers: public, charter &amp; private (NCES EDGE + Denver Open Data). Buffers are drawn from school points <i>and</i> school campus polygons, so measurement is effectively from the property line where a campus is mapped.</li>
           <li><b>Childcare centers:</b> licensed centers only: active Denver child care licenses plus state-licensed (CDEC) centers, school-age centers &amp; preschool programs. Lapsed/pending city licenses are excluded. Family child care homes are shown but <i>not</i> buffered, since the code says "center."</li>
           <li><b>Cross-border:</b> schools and centers in neighboring cities within 1,000 ft of the county line are included.</li>
           <li><b>Zoning:</b> a <i>preliminary</i> grouping. Mixed-use, main street, downtown, campus and former Chapter 59 business/hospital districts = likely; PUDs, industrial (I-A/I-B), Residential Mixed Use (RX), Residential Office (G-RO) and former R-MU/R-X/R-4/R-5 = unconfirmed; other residential, open space, parking and DIA = unlikely. Community Planning &amp; Development makes the official determination.</li>
