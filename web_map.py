@@ -146,7 +146,7 @@ def dedupe_sites(sites, tol_ft=150):
 
 # --------------------------------------------------------------------------- build
 def build_web_map(out_path, denver, council, zoning, excl, elig, rev, sites, campus,
-                  homes, saps, by_dist, buffer_ft, mobile_note):
+                  homes, saps, by_dist, buffer_ft, mobile_note, props, ctx):
     sites_d = dedupe_sites(sites)
     sites_d.drop(columns="geometry").assign(
         lon=sites_d.to_crs(WGS84).geometry.x, lat=sites_d.to_crs(WGS84).geometry.y
@@ -228,6 +228,15 @@ def build_web_map(out_path, denver, council, zoning, excl, elig, rev, sites, cam
                                       "grades", "level"]),
         "homes": to_geojson(homes_d, ["name", "address"]),
         "saps": to_geojson(saps, sap_props),
+        "props": to_geojson(props, ["deal", "tier", "address", "unit", "zip", "price", "rate", "rate_unit", "nnn", "rent_month",
+                                    "sqft", "sqft_max", "size_from_city", "fit", "about", "broker", "updated", "url",
+                                    "page_checked", "checked_on", "zones", "pud", "restricted", "edge_ft", "borderline",
+                                    "council_district", "mi_to_nearest_existing_sap", "rail_mi", "rail_name", "bus_ft"]),
+        # background points as [lat, lon, name, address, extra]
+        "ctx": {k: [[round(q.y, 5), round(q.x, 5), n, ad, ex] for q, n, ad, ex in
+                    zip(g.to_crs(WGS84).geometry, g.name_, g.address, g.extra)]
+                for k, g in ((k, (g[g.within(dg)] if k == "bus" else g)) for k, g in ctx.items() if k != "overdose")},
+        "overdose": to_geojson(ctx["overdose"], ["tract", "rate", "lo", "hi", "state", "level"], simplify_ft=15),
         # per-district rule behind the zoning layer: [note, citation, plain name, plain description, type]
         "zrules": {r.zone_district: [r.note, r.citation, r.zone_name, r.zone_description, r.zone_type] for r in pd.read_csv(
             Path(__file__).resolve().parent / "zoning_medical_use.csv", keep_default_na=False).itertuples()},

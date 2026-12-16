@@ -90,6 +90,7 @@ setTimeout(async()=>{ try{
     const want = k==='hrac' ? 'Off-limits' : EXP[k]; T(v.startsWith(want), `verdict ${k}: ${v.slice(0,45)}`); }
   const cbs=[...document.querySelectorAll('#layers input[type=checkbox]')];
   const count=()=>{let n=0; map.eachLayer(()=>n++); return n;};
+  T([...Object.values(PROPS),medRings].every(g=>map.hasLayer(g)) && ![...Object.values(ctxLayers),overdose].some(g=>map.hasLayer(g)), `map opens with all 5 listing layers on and all background layers off (${[...Object.values(PROPS),medRings].map(g=>g.getLayers().length)})`);
   const n0=count(); cbs.forEach(c=>c.click()); cbs.forEach(c=>c.click());
   T(count()===n0, `${cbs.length} layer switches toggle off/on cleanly`);
   const infos=[...document.querySelectorAll('.info')]; let ok=0;
@@ -115,7 +116,7 @@ setTimeout(async()=>{ try{
     await wait(100); if(popHead()!=='(none)') hoverPops++;
     for(const t of ['mousedown','mouseup','click']) el.dispatchEvent(new MouseEvent(t,o));
     await wait(150); return popHead(); };
-  const siteGroups=[...Object.values(siteLayers), saps];
+  const siteGroups=[...Object.values(siteLayers), saps, ...Object.values(PROPS)];
   siteGroups.forEach(g=>map.removeLayer(g));
   const HOV={excl:'Off-limits', elig:'Candidate area', rev:'Possible', gray:'Clear of 1,000 ft'};
   for(const k in HOV){ const got = await hov(L.latLng(K[k][0],K[k][1])); T(got.startsWith(HOV[k]), `click popup ${k}: ${got}`); }
@@ -155,6 +156,18 @@ setTimeout(async()=>{ try{
   setLayer('elig',false); document.querySelector('#atable th[data-k=status]').click(); document.querySelector('#atable tr.r').click(); await wait(200);
   T(map.hasLayer(elig) && popHead().startsWith('Candidate area'), `area row opens its pop-up: ${popHead()}`);
   setAreas(false); clearFilter(); map.closePopup();
+  // property listings
+  const pf=D.props.features, nP=()=>Object.values(PROPS).reduce((n,g)=>n+num(g),0), inA=(f,ix)=>findIn(ix,f);
+  T(pf.length===nP() && pf.every(f=>!inA(f,IDX.excl) && inA(f, f.properties.tier==='candidate' ? IDX.elig : IDX.rev)?.properties.zones===f.properties.zones), `all ${pf.length} listings sit in the zone and tier they name`);
+  for(const [d,w] of [['sale','For sale'],['lease','For lease']]){ document.querySelector(`#sdeal [data-d=${d}]`).click();
+    T(nP()===pf.filter(f=>f.properties.deal===d).length && document.querySelectorAll('#stable tr.r').length===nP(), `${d} button shows ${nP()} listings`);
+    document.querySelector('#stable th[data-k=cost]').click(); document.querySelector('#stable tr.r').click(); await wait(200); T(popHead().startsWith(w), `${d} row opens its pop-up: ${popHead()}`); map.closePopup(); }
+  document.querySelector('#sdeal [data-d=""]').click();
+  setF('','Main street'); T(nP()>0 && nP()<pf.length && Object.values(PROPS).every(g=>g.getLayers().every(l=>typeOf(l.feature.properties.zones)==='Main street')), `zoning filter also filters listings (${nP()} on main streets)`); clearFilter();
+  sfit.value='Medical now or before'; sfit.onchange(); T(nP()===num(medRings) && nP()>0, `medical menu matches the gold rings (${nP()})`); sfit.value=''; sfit.onchange();
+  T(pf.every(f=>!/undefined|NaN|null/.test(propCard(f.properties))), 'every listing pop-up is complete');
+  for(const k in ctxLayers){ setLayer(k,true); const a=ctxLayers[k].getLayers(); a[0].openPopup(); await wait(60); T(a.length===D.ctx[k].length && a.length>5 && popHead()===CTX[k].t, `layer ${k}: ${a.length} points, pop-up ${popHead()}`); map.closePopup(); setLayer(k,false); }
+  setLayer('overdose',true); T(D.overdose.features.every(f=>f.properties.rate==null || f.properties.rate>=0) && num(overdose)>150, `overdose layer: ${num(overdose)} tracts`); setLayer('overdose',false);
   T([elig,ind,rev,zoning].map(num).join()===full.join() && !document.querySelector('.zchip'), 'clearing the filter restores every area');
   let bad=[], thrown=0;
   for(const [la,lo,want] of S){ try{ check(la,lo); const v=document.querySelector('#result .verdict').textContent;

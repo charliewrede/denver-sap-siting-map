@@ -380,3 +380,32 @@ python -m http.server 8765 -d docs &
 | The partner shortlists addresses | Use the map's search, or add a CSV of addresses to geocode and test in the pipeline |
 | A new program opens / an address changes | Edit `EXISTING_SAPS` |
 | Refresh the data | `python denver_sap_buffer.py --refresh`, then run both test scripts, then commit `docs/` |
+
+## Buildings for sale and lease
+
+`property_listings.csv` is a hand-collected snapshot (December 16, 2026) from broker sites, the MLS
+feed, Realmo, PropertyShark and web search results. Crexi, LoopNet, CityFeet and Showcase refuse
+automated reading, and only the first pages of the larger lease lists were read, so it is incomplete.
+
+- **Screen:** `listings.py` looks up each property's city parcel. At least 90% of the lot must be
+  candidate land ("candidate"), or candidate plus case-by-case land ("possible"). Lots within 50 ft
+  of the off-limits zone are marked borderline.
+- **Left out:** warehouses, restaurants and bars, lodging, apartments, coworking, bare land,
+  business-only sales, large downtown towers, and buildings in long single-tenant leases.
+- **Fit groups** are this project's own judgment from the listing text, not a building inspection.
+- **Unconfirmed** listings (`page_checked` = 0) were seen only in search results, a page summary or an
+  out-of-date page.
+- **Monthly rent** (`rent_month`) is as listed, or the yearly rate x smallest size / 12. Triple-net (NNN)
+  rents exclude taxes, insurance and upkeep.
+- **Sizes** missing from a sale listing come from city assessor records where one parcel holds the building.
+- **To refresh:** edit the CSV, update `checked_on`, and rebuild.
+
+## Background layers
+
+`context.py` loads transit stops, hospitals, community health centers, treatment, HIV care and food
+pantries from Denver Open Data, and overdose death rates by census tract from the state health
+department. None of them affects the screen.
+
+- The overdose rate is age-adjusted, covers 2019-2023, and counts deaths involving a prescription
+  opioid or heroin by where people lived. Tracts with no deaths or too few to publish are gray.
+- Homeless shelters are left out because the city's file can include confidential locations.

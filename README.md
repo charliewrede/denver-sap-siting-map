@@ -68,6 +68,8 @@ marks it "possible."
 - **Click pop-ups on everything** (hover highlights): candidate and possible areas are split by zone district, and each piece opens with a plain-language description of its zoning, then its size, the rule for a medical office, council district and distance to the nearest existing program. Off-limits land names the school or childcare center that blocks it and the distance in feet. Unshaded land describes its zoning too. Every school, childcare center and program dot shows its details.
 - **Address check:** search an address (Esri geocoder) for a result card with the verdict, nearest school or center, distance, zone district and council district, plus a 1,000 ft circle and a measured line on the map.
 - **Find land by zoning:** search a zone code or name (`C-MX`, `main street`, `PUD 168`) or pick one of 12 zoning types. The candidate, possible and medical office zoning layers show only the matches, with acres per zone and a sortable table of the individual areas (click a row to zoom to it). `#zoning=C-MX` in the link opens the map already filtered.
+- **Buildings for sale and lease:** 132 advertised properties (70 for sale, 62 for lease) on candidate or case-by-case land, grouped by how ready they are for a clinic, with price or rent, size, nearest transit and a link to the listing. A snapshot from December 16, 2026, not a live feed or a complete list.
+- **Need and services nearby:** overdose death rates by census tract, rail stations, bus stops, hospitals, community health centers, treatment, HIV care and food pantries. Off until you switch them on. For context only; none of them changes the candidate areas.
 - **Layer panel with built-in definitions:** every layer has an ⓘ explaining *what it is* and *why it matters*.
 - **City Council district table:** sortable, with click-to-zoom.
 - **Three basemaps** (light, streets, satellite). Everything outside Denver is dimmed.
@@ -126,6 +128,8 @@ visit http://localhost:8000.
 ```
 denver_sap_buffer.py      analysis pipeline: download → clean → buffer → overlay → outputs
 web_map.py                packages results as compact GeoJSON and renders the web map
+property_listings.csv     hand-collected listings, re-screened on every build by listings.py
+context.py                transit, health service, food and overdose layers
 zoning_medical_use.csv    medical-office rule and code citation for all 184 zone districts
 school_review.csv         site-by-site decisions on records in the school lists, with evidence
 templates/map_template.html   Leaflet/Turf front end (HTML/CSS/JS) the data is injected into

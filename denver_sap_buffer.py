@@ -38,7 +38,9 @@ import requests
 from shapely import make_valid
 from shapely.ops import unary_union
 
-from web_map import build_web_map, norm_name
+from context import load_context
+from listings import screen_listings
+from web_map import _nice, build_web_map, norm_name
 
 ROOT = Path(__file__).resolve().parent
 RAW = ROOT / "data" / "raw"
@@ -448,6 +450,12 @@ def main(refresh=False):
     sites_w.assign(lon=sites_w.geometry.x, lat=sites_w.geometry.y).drop(columns="geometry") \
         .to_csv(OUT / "sensitive_sites.csv", index=False)
 
+    ctx = load_context(fetch_layer, CRS_FT, denver_geom, _nice, refresh=refresh)
+    props = screen_listings(RAW, eligible, review, exclusion, elig_g, rev_g, council, saps,
+                            ctx["rail"], ctx["bus"], refresh=refresh)
+    props.drop(columns="geometry").to_csv(OUT / "property_listings.csv", index=False)
+    print("Property listings:", props.groupby(["tier", "deal"]).size().to_dict())
+
     tot = denver_geom.area / 43560
     print(f"\nDenver total: {tot:,.0f} ac | excluded: {excl_g.acres.sum():,.0f} ac "
           f"| eligible (medical office permitted): {elig_g.acres.sum():,.0f} ac "
@@ -457,7 +465,7 @@ def main(refresh=False):
 
     build_static(denver, council, excl_g, elig_g, rev_g, sites, saps)
     build_web_map(SITE / "index.html", denver, council, zoning, excl_g, elig_g, rev_g,
-                  sites, campus, homes, saps, by_dist, BUFFER_FT, MOBILE_SAP_NOTE)
+                  sites, campus, homes, saps, by_dist, BUFFER_FT, MOBILE_SAP_NOTE, props, ctx)
     print(f"\nWrote site to {SITE} (map: index.html, data: data/)")
 
 

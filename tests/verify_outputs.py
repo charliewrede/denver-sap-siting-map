@@ -145,6 +145,13 @@ def main(offline):
     rp = eg.representative_point()
     bad = int((rp.within(zi.buffer(0.5)) != (eg.industrial == 1)).sum())
     check(bad == 0, f"industrial flag matches the zoning layer on all {len(eg)} candidate polygons ({bad} wrong)")
+    ps = pd.read_csv(DATA / "property_listings.csv")
+    sp = gpd.GeoSeries(gpd.points_from_xy(ps.lon, ps.lat), crs=4326).to_crs(F)
+    src_d = np.array([p.distance(src[tree.nearest(p)]) for p in sp])
+    el_u, rv_u = (load(n).to_crs(F).geometry.make_valid().buffer(0).union_all() for n in ("eligible_areas", "eligible_needs_zoning_review"))
+    ok = [p.within(el_u if t == "candidate" else rv_u) for p, t in zip(sp, ps.tier)]
+    check((src_d > m.BUFFER_FT).all() and all(ok),
+          f"all {len(ps)} listings are in the tier they claim and over 1,000 ft from every school or center (closest {src_d.min():,.0f} ft)")
     pg = gpd.GeoDataFrame(geometry=pts, crs=F)
     j = gpd.sjoin(pg, zoning[["cls", "geometry"]], how="left", predicate="within")
     j = j[~j.index.duplicated()]

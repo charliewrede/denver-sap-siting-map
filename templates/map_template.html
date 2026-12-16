@@ -152,6 +152,13 @@
 .zi{margin:0 0 8px;padding:0 0 8px;border-bottom:1px solid #e2e8f0}
 .zi b{font-size:13.5px;color:#0f172a} .zi i{font-style:normal;margin-left:6px;padding:1px 6px;border-radius:5px;background:#eef2f7;color:#475569;font-size:11px;font-weight:600;white-space:nowrap}
 .zi p{margin:4px 0 0;font-size:12px;line-height:1.45;color:#334155}
+.salem{width:20px;height:20px;border-radius:5px;display:grid;place-items:center;font-weight:800;font-size:12px;line-height:1;border:2px solid #fff;box-shadow:0 0 0 1px rgba(15,23,42,.6),0 1px 4px rgba(0,0,0,.4);cursor:pointer}
+.salem:hover{transform:scale(1.2)} .salem.lease{border-radius:50%} .salem.poss{border-color:#f59e0b;box-shadow:0 0 0 1px #92400e} .salem.med{outline:3px solid #facc15;outline-offset:1px}
+.salem.q{border-style:dashed;border-color:#0f172a;box-shadow:none} .salem.poss.q{border-color:#b45309}
+.sbox .salem{width:16px;height:16px;font-size:10px;display:inline-grid;margin-right:5px;vertical-align:-3px;cursor:inherit}
+.salekey{display:grid;gap:4px;margin:8px 0;font-size:12px;color:var(--ink2)} .salekey .salem{display:inline-grid;margin-right:6px;vertical-align:-4px;cursor:default}
+#sf .seg{display:flex;gap:6px;margin-bottom:8px} #sf .seg button{flex:1;padding:7px 4px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;font-size:12.5px;cursor:pointer;color:var(--ink2)} #sf .seg button.on{background:var(--indigo);color:#fff;border-color:var(--indigo)}
+#sf select{width:100%;margin-bottom:8px;padding:8px 10px;border:1px solid #cbd5e1;border-radius:10px;font:inherit;font-size:13px;background:#fff;color:var(--ink)}
 /* zoning filter */
 #zf select{width:100%;margin-top:8px;padding:8px 10px;border:1px solid #cbd5e1;border-radius:10px;font:inherit;font-size:13px;background:#fff;color:var(--ink)}
 .zsum{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin:10px 0 6px;font-size:12.5px;color:var(--ink2)}
@@ -215,7 +222,16 @@ body.areas-open #areas{display:flex} body.areas-open #map{height:60%}
       <div class="zbox" id="zbox"><table id="ztable"></table></div>
       <div id="zmsg"></div>
       <button class="zbtn" id="aopen">Open table of matching areas</button>
-      <div class="hint">Filters the candidate, possible and medical office zoning layers. Click a zone to show only that zone and zoom to it. <b>Cand.</b> and <b>Poss.</b> are acres.</div>
+      <div class="hint">Filters the candidate, possible and medical office zoning layers, and the buildings for sale or lease. Click a zone to show only that zone and zoom to it. <b>Cand.</b> and <b>Poss.</b> are acres.</div>
+    </section>
+
+    <section id="sf">
+      <h2>Find a building or space</h2>
+      <div class="seg" id="sdeal"><button data-d="" class="on">Buy or lease</button><button data-d="sale">Buy</button><button data-d="lease">Lease</button></div>
+      <select id="sfit" aria-label="Kind of building"></select>
+      <div class="zbox sbox" id="sbox"><table id="stable"></table></div>
+      <div class="salekey" id="salekey"></div>
+      <div class="hint" id="snote"></div>
     </section>
 
     <section>
@@ -247,6 +263,7 @@ body.areas-open #areas{display:flex} body.areas-open #map{height:60%}
       <div class="dl">
         <a href="data/eligible_areas.geojson" download>Candidate areas <span>GeoJSON</span></a>
         <a href="data/eligible_needs_zoning_review.geojson" download>Possible areas <span>GeoJSON</span></a>
+        <a href="data/property_listings.csv" download>Buildings for sale and lease <span>CSV</span></a>
         <a href="data/exclusion_zone_1000ft.geojson" download>1,000 ft off-limits zone <span>GeoJSON</span></a>
         <a href="data/sensitive_sites_deduplicated.csv" download>Schools &amp; childcare centers <span>CSV</span></a>
         <a href="data/medical_office_zoning.geojson" download>Medical office zoning <span>GeoJSON</span></a>
@@ -284,6 +301,8 @@ body.areas-open #areas{display:flex} body.areas-open #map{height:60%}
           <li>Denver Board of Public Health &amp; Environment. (2022, June 21). <i>Rules and regulations governing hearings before the Board of Public Health &amp; Environment</i>. City and County of Denver. <a href="https://denvergov.org/files/assets/public/v/1/public-health-and-environment/documents/bphe/rules-regulations_governinghearings_beforeboardofpublichealthandenvironment_6.21.22.pdf" target="_blank" rel="noopener">Hearing and variance rules</a></li>
           <li>Denver Department of Public Health &amp; Environment. (n.d.). <i>Board of Public Health &amp; Environment</i>. City and County of Denver. <a href="https://denvergov.org/Government/Agencies-Departments-Offices/Agencies-Departments-Offices-Directory/Public-Health-Environment/About-Us/Board-of-Public-Health-Environment" target="_blank" rel="noopener">Variance filing instructions</a></li>
           <li>Denver Clerk and Recorder, Elections Division. (n.d.). <i>Election data and maps</i>. City and County of Denver. <a href="https://denvergov.org/Government/Agencies-Departments-Offices/Agencies-Departments-Offices-Directory/Denver-Clerk-and-Recorder/Elections-Division/Election-Data-and-Maps" target="_blank" rel="noopener">City Council district boundaries</a></li>
+          <li>Colorado Department of Public Health and Environment. (n.d.). <i>Age-adjusted drug poisoning or overdose mortality rate, census tract, 2019–2023</i> [Data set]. <a href="https://www.cohealthmaps.dphe.state.co.us/arcgis/rest/services/CHE_MAPS/cdphe_community_health_outcome_open_data/MapServer/7" target="_blank" rel="noopener">Overdose death rates</a></li>
+          <li>Buildings for sale and lease: Realmo, PropertyShark, Search Denver Homes, NavPoint, Fuller Real Estate and Platinum CRE listing pages, plus web search results, seen December 16, 2026. Each pop-up links to its listing.</li>
           <li>Personal communication, December 8, 2026.</li>
         </ul>
       </details>
@@ -312,7 +331,7 @@ L.control.zoom({position:'topright'}).addTo(map);
 L.control.scale({position:'bottomright', imperial:true, metric:false}).addTo(map);
 // Pane stack. Only 'polys' (one canvas) and 'points'/'saps' (SVG) take the mouse; every other
 // pane is pointer-events:none so it can't swallow mouse events meant for the layers below it.
-[['mask',350],['polys',400],['lines',430],['labels',460],['points',500],['dlabels',560],['saps',600],['check',620]].forEach(([n,z])=>{
+[['mask',350],['polys',400],['lines',430],['labels',460],['points',500],['dlabels',560],['sale',580],['saps',600],['check',620]].forEach(([n,z])=>{
   const p = map.createPane(n); p.style.zIndex = z;
   if(['mask','lines','labels','dlabels','check'].includes(n)) p.style.pointerEvents='none';
 });
@@ -502,6 +521,70 @@ hoverable(councilShade, (f)=>{ const p=f.properties; return card('#3730a3', `Cou
 // zoning / district shading go underneath the result layers when switched on
 [zoning, councilShade].forEach(l=>l.on('add', ()=>{ l.bringToBack(); denverFill.bringToBack(); }));
 
+/* ------------------------------------------------------------------ buildings for sale and lease */
+const FIT = {'Medical now or before':['#0f172a','#fff'], 'Office':['#64748b','#fff'], 'Retail or flex: would need converting':['#fff','#0f172a']};
+const isMed = p => p.fit==='Medical now or before';
+const propIcon = (p, halo) => `<div class="salem ${p.deal} ${p.tier==='possible'?'poss':''} ${p.page_checked?'':'q'} ${halo?'med':''}" style="background:${FIT[p.fit][0]};color:${FIT[p.fit][1]}">${p.deal==='sale'?'$':'L'}</div>`;
+const siteName = u => new URL(u).hostname.replace(/^www\./,'');
+const longDate = s => new Date(s+'T12:00').toLocaleDateString('en-US', {month:'short', day:'numeric', year:'numeric'});
+const sizeText = p => p.sqft ? fmt(p.sqft)+(p.sqft_max?'–'+fmt(p.sqft_max):'') : '';
+function costRows(p){
+  if(p.deal==='sale') return [['Asking price', p.price ? '$'+fmt(p.price) : 'Not listed']];
+  if(!p.rate) return [['Rent', 'Not listed']];
+  const nnn = p.nnn ? ' <span class="mut">plus taxes, insurance and upkeep (NNN)</span>' : '';
+  return [['Rent', p.rate_unit==='mo' ? `$${fmt(p.rate)} a month${nnn}` : `$${Number.isInteger(p.rate)?p.rate:p.rate.toFixed(2)} per sq ft a year${nnn}`],
+    p.rate_unit==='yr' && p.rent_month ? ['About', `$${fmt(p.rent_month)} a month${p.sqft_max?' for the smallest space':''}`] : null]; }
+function propCard(p){ const z = zInfo(p), r = ruleOf(z), poss = p.tier==='possible';
+  return card(poss ? '#b45309' : '#0f172a', (p.deal==='sale' ? 'For sale' : 'For lease') + (poss ? ' — zoning is case by case' : ''), [
+    ['Address', `${esc(p.address)}${p.unit?'<br><span class="mut">'+esc(p.unit)+'</span>':''}`],
+    ...costRows(p),
+    ['Size', p.sqft ? `${sizeText(p)} sq ft${p.size_from_city?' <span class="mut">(city records)</span>':''}` : 'Not listed'],
+    ['Fit for a clinic', esc(p.fit)],
+    ['Zoning', `${esc(r[2]||'')} <span class="mut">(${esc(p.zones)}${p.pud?' '+esc(p.pud):''})</span>`],
+    zoneRows({...z, cls: poss ? 'Case by case' : 'Permitted'})[0],
+    ['Lot line to off-limits zone', `${fmt(p.edge_ft)} ft${p.borderline?': borderline':''}`],
+    ['Nearest bus stop', `${fmt(p.bus_ft)} ft`],
+    ['Nearest rail station', `${esc(p.rail_name)} <span class="mut">${p.rail_mi.toFixed(2)} mi</span>`],
+    ['Council district', p.council_district],
+    progRow(p.mi_to_nearest_existing_sap),
+    p.broker ? ['Broker', esc(p.broker)] : null,
+    ['Listing', `<a href="${esc(p.url)}" target="_blank" rel="noopener">${esc(siteName(p.url))}</a>`]],
+    (p.borderline ? '<b>Borderline:</b> get CPD to measure the 1,000 ft before relying on this one. ' : '') +
+    (p.page_checked ? `Seen on the listing site ${longDate(p.checked_on)}${p.updated?`; last updated there ${longDate(p.updated)}`:''}.` : `<b>Unconfirmed:</b> seen only in search results or a summary on ${longDate(p.checked_on)}.`) +
+    ' Call the broker: it may be gone or the price may have changed.',
+    `<div class="zi"><p style="margin:0">${esc(p.about)}</p></div>`); }
+// one layer per kind of listing; a property for sale AND lease gets two markers side by side
+const propMarker = f => { const [x,y] = f.geometry.coordinates, p = f.properties;
+  const dx = p.deal==='lease' && D.props.features.some(o=>o.properties.deal==='sale' && o.properties.address===p.address) ? -12 : 0;
+  const m = L.marker([y,x], {pane:'sale', title:`${p.address} (${p.deal==='sale'?'for sale':'for lease'})`, icon:L.divIcon({className:'', html:propIcon(p), iconSize:[20,20], iconAnchor:[10+dx,10]})});
+  m.feature = f; return m.bindPopup(()=>propCard(p), POP); };
+const propGroup = (deal, tier) => L.featureGroup(D.props.features.filter(f=>f.properties.deal===deal && f.properties.tier===tier).map(propMarker));
+const PROPS = {sale:propGroup('sale','candidate'), lease:propGroup('lease','candidate'), salePoss:propGroup('sale','possible'), leasePoss:propGroup('lease','possible')};
+const propLayerId = p => p.deal + (p.tier==='possible' ? 'Poss' : '');
+// gold rings under every medical-ready listing, whatever its tier
+const medRings = L.featureGroup(D.props.features.filter(f=>isMed(f.properties)).map(f=>{ const [x,y]=f.geometry.coordinates;
+  const m = L.circleMarker([y,x], {renderer:ptR, radius:17, color:'#ca8a04', weight:3, fillColor:'#fde047', fillOpacity:.45}); m.feature=f; return m.bindPopup(()=>propCard(f.properties), POP); }));
+
+/* ------------------------------------------------------------------ background layers */
+const CTX = {
+  rail:{c:'#0f766e', r:6, t:'Rail station', x:'Line', src:'Denver Open Data, RTD rail stations'},
+  bus:{c:'#14b8a6', r:2.5, t:'Bus stop', x:'Routes', src:'Denver Open Data, RTD bus stops'},
+  hospital:{c:'#b91c1c', r:7, t:'Hospital', x:'Kind', src:'Colorado health facilities list, via Denver Open Data'},
+  fqhc:{c:'#4d7c0f', r:6, t:'Community health center', src:'Colorado health facilities list, via Denver Open Data'},
+  treatment:{c:'#9333ea', r:5, t:'Substance use treatment', src:'Denver Open Data, treatment facilities'},
+  hiv:{c:'#db2777', r:6, t:'HIV care or support', src:'Denver Open Data, HIV health providers'},
+  food:{c:'#a3a300', r:4, t:'Food help', x:'Kind', src:'Denver Open Data, food assistance'}};
+const ctxLayers = Object.fromEntries(Object.entries(CTX).map(([k,o])=>[k, L.featureGroup(D.ctx[k].map(([y,x,n,a,ex])=>
+  growOnHover(L.circleMarker([y,x], {renderer:ptR, radius:o.r, color:'#fff', weight:1.2, fillColor:o.c, fillOpacity:1}))
+    .bindPopup(()=>card(o.c, o.t, [['Name', esc(n)], a?['Address', esc(a)]:null, o.x&&ex?[o.x, esc(ex)]:null], 'For reference only. Not part of the 1,000 ft rule. Source: '+esc(o.src)+'. Call before visiting.'), POP)))]));
+const odColor = v => v==null ? '#e2e8f0' : v<20 ? '#fef0d9' : v<40 ? '#fdcc8a' : v<60 ? '#fc8d59' : v<100 ? '#e34a33' : '#7f0000';
+const overdose = L.geoJSON(D.overdose, {renderer:polyR, style:f=>({color:'#7f1d1d', weight:.6, opacity:.6, fillColor:odColor(f.properties.rate), fillOpacity:f.properties.rate==null?.25:.65})});
+hoverable(overdose, f=>{ const p=f.properties; return card('#7f1d1d', 'Overdose deaths, 2019–2023', p.rate==null ? [['Area', esc(p.tract)], ['Rate', 'None, or too few to publish']] : [
+    ['Area', esc(p.tract)], ['Deaths per 100,000 people', `${p.rate.toFixed(1)} <span class="mut">(likely range ${Math.max(0,p.lo).toFixed(0)}–${p.hi.toFixed(0)})</span>`],
+    ['Colorado overall', p.state.toFixed(1)], ['Compared with the state', esc(p.level)]],
+    'Deaths involving a prescription opioid or heroin, age-adjusted, by where people lived, not where they died. Small areas have wide ranges. Source: Colorado Department of Public Health and Environment.'); }, {weight:2.5, opacity:1});
+overdose.on('add', ()=>{ overdose.bringToBack(); denverFill.bringToBack(); });
+
 /* ------------------------------------------------------------------ layer panel */
 const nElem = D.sites.features.filter(f=>f.properties.category==='Public school (K-12)' && f.properties.level==='Elementary').length;
 const nPub = D.sites.features.filter(f=>f.properties.category==='Public school (K-12)').length - nElem;
@@ -532,6 +615,18 @@ const LAYERS = [
    what:'Land that passes the 1,000 ft rule but where the zoning code does not allow a medical office or clinic: mostly houses, apartments, parks and the airport.',
    why:'Explains the blank areas: they aren\'t missing data, they just fail the zoning screen.'},
 
+  {h:'Buildings and spaces · '+longDate(D.props.features[0].properties.checked_on)},
+  ...[['sale','For sale','Whole lot is candidate land',true,'Buildings and commercial units advertised for sale whose whole lot is inside a candidate area.'],
+      ['lease','For lease','Whole lot is candidate land',true,'Offices, medical suites and storefronts advertised for rent on lots fully inside a candidate area.'],
+      ['salePoss','For sale, zoning case by case','In the yellow areas',true,'Property for sale where a clinic depends on the site: custom zoning, a waiver, or size and notice limits.'],
+      ['leasePoss','For lease, zoning case by case','In the yellow areas',true,'Space for rent where a clinic depends on the site: custom zoning, a waiver, or size and notice limits.']].map(([id,t,sub,on,what])=>({id, t, sub, on, l:PROPS[id], c:PROPS[id].getLayers().length,
+        sw:`<span style="pointer-events:none">${propIcon({deal:id.startsWith('sale')?'sale':'lease', tier:id.endsWith('Poss')?'possible':'candidate', page_checked:1, fit:'Office'})}</span>`,
+        what:what+' Warehouses, restaurants and bars, lodging, coworking, bare land and large downtown towers were left out.',
+        why:id.endsWith('Poss') ? 'Worth a look, but ask CPD about the zoning before spending time on one.' : 'A starting list for a property search. It is a one-time snapshot from public listings, not everything on the market, and nobody has checked condition, accessibility or whether the owner would accept this use.'})),
+  {id:'med', t:'Medical-ready spaces', sub:'Gold ring · sale or lease', sw:'<span class="dot" style="width:16px;height:16px;margin:0 1px;background:#fde047;border:2px solid #ca8a04;box-shadow:none"></span>', l:medRings, on:true, c:medRings.getLayers().length,
+   what:'Listings that are a medical or dental space now, or were one before, judged from the listing text. Includes case-by-case areas.',
+   why:'Exam rooms and plumbing already in place can save money and time.'},
+
   {h:'What creates the 1,000 ft buffer'},
   {id:'elem', t:'Elementary schools', sub:'Public & charter · serve any of K–5',
    sw:'<span class="dot" style="background:#0891b2"></span>', l:siteLayers.elem, on:true, c:nElem,
@@ -553,6 +648,19 @@ const LAYERS = [
    sw:'<span class="sw" style="background:rgba(30,58,138,.25);border:1.5px solid #1e3a8a"></span>', l:campus, on:false, c:S.n_campus,
    what:'Outlines of school grounds from Denver Open Data. Where an outline exists, the 1,000 ft is measured from its edge, not just from the building.',
    why:'Explains why rings around big campuses are larger and oddly shaped. Turn it on when a spot looks like it should pass but doesn\'t.'},
+
+  {h:'Need and services nearby'},
+  {id:'overdose', t:'Overdose death rate', sub:'By neighborhood-sized area · 2019–2023', sw:'<span class="sw" style="background:linear-gradient(90deg,#fef0d9,#fc8d59,#7f0000)"></span>', l:overdose, on:false,
+   what:'Deaths per 100,000 people involving a prescription opioid or heroin, by census tract. Pale = under 20, dark red = 100 or more, gray = none or too few to publish. Colorado overall is '+D.overdose.features.find(f=>f.properties.state!=null).properties.state.toFixed(1)+'.',
+   why:'Shows where the need is greatest. It counts where people lived, misses people who live outside, and may not count every fentanyl death, so use it with what outreach workers know.'},
+  ...[['rail','Rail stations','RTD light rail and commuter rail','Existing RTD rail stations.','Clients often arrive by transit. Each listing also shows its nearest station.'],
+      ['bus','Bus stops','RTD, inside Denver','RTD bus stops with the routes that serve them.','Most of the city is reached by bus, not rail.'],
+      ['hospital','Hospitals','Licensed and active','Hospitals on the state health facilities list.','For emergencies and referrals.'],
+      ['fqhc','Community health centers','Care on a sliding fee scale','Federally qualified health centers, which see patients whether or not they can pay.','Likely referral partners, and neighbors already used to health care traffic.'],
+      ['treatment','Substance use treatment','Listed by the city','Treatment facilities on the city list.','Being near treatment makes referrals easier.'],
+      ['hiv','HIV care and support','Listed by the city','Providers of HIV care, testing or support.','Syringe programs often refer people for HIV and hepatitis testing.'],
+      ['food','Food pantries','Pantries and food banks','Food help sites on the city list.','Shows where people already go for basic needs.']].map(([id,t,sub,what,why])=>({id,t,sub,what,why:why+' Not part of the 1,000 ft rule.',on:false,l:ctxLayers[id],c:D.ctx[id].length,
+        sw:`<span class="dot" style="background:${CTX[id].c}"></span>`})),
 
   {h:'Reference'},
   {id:'saps', t:'Existing syringe programs', sub:'HRAC & Access Point (fixed sites)',
@@ -784,7 +892,10 @@ let useDesc = false, toks = [];
 const textHit = (code, pud) => toks.every(t=>tokenHit(t, zkeys(code), pud, useDesc));
 const inSearch = (code, pud) => (!FILT.type || typeOf(code)===FILT.type) && textHit(code, pud);
 const inFilter = (code, pud) => inSearch(code, pud) && (!FILT.zone || code===FILT.zone);
+let saleFit = '', saleDeal = '';   // the listing menus; listings also follow the zoning filter
+const keepProp = p => inFilter(p.zones, p.pud) && (!saleFit || p.fit===saleFit) && (!saleDeal || p.deal===saleDeal);
 const FGROUPS = [elig, ind, rev, zoning].map(g=>({g, all:g.getLayers()}));
+const PGROUPS = [...Object.values(PROPS), medRings].map(g=>({g, all:g.getLayers()}));
 const codeOf = p => p.zones || p.ZONE_DISTRICT;
 const ZPUDS = {}; D.zoning.features.forEach(f=>(ZPUDS[f.properties.ZONE_DISTRICT] ??= new Set()).add(f.properties.pud||''));
 const AC = a => a===0 ? '–' : a<1 ? '<1' : fmt(a);
@@ -806,6 +917,8 @@ function applyFilter(){
   map.closePopup();
   FGROUPS.forEach(({g, all})=>all.forEach(l=>{ const want = keep(l.feature.properties);
     if(want!==g.hasLayer(l)) want ? g.addLayer(l) : g.removeLayer(l); }));
+  PGROUPS.forEach(({g, all})=>all.forEach(l=>{ const want = keepProp(l.feature.properties);
+    if(want!==g.hasLayer(l)) want ? g.addLayer(l) : g.removeLayer(l); }));
   zoning.setStyle(zoning.options.style);
   [zoning, councilShade].forEach(l=>{ if(map.hasLayer(l)) l.bringToBack(); }); denverFill.bringToBack();
   zRows = Object.entries(ZPUDS).filter(([z,puds])=>[...puds].some(p=>inSearch(z,p))).map(([z])=>{
@@ -813,7 +926,7 @@ function applyFilter(){
     return {zone:z, name:ruleOf({zone:z})[2]||'Zone district', cand:sum(o=>o.status!=='Possible'), poss:sum(o=>o.status==='Possible')}; });
   aRows = AREAS.filter(o=>keep(o.p)).map(o=>({o, zone:o.z.zone+(o.z.pud?' '+o.z.pud:''), name:ruleOf(o.z)[2], status:o.status, acres:o.p.acres,
     dist:o.p.council_district, mi:o.p.mi_to_nearest_existing_sap}));
-  drawZones(); drawAreas(); drawChip();
+  drawZones(); drawAreas(); drawSale(); drawChip();
 }
 function drawZones(){
   zRows.sort((a,b)=>sorter(zSort)(a,b) || (b.poss-a.poss) || a.zone.localeCompare(b.zone, undefined, {numeric:true}));
@@ -837,6 +950,27 @@ function drawAreas(){
     aRows.map((r,i)=>`<tr class="r" tabindex="0" data-i="${i}"><td><b>${esc(r.zone)}</b></td><td>${esc(r.name)}</td><td><i class="sw" style="background:${COLOR[r.status]}"></i>${r.status}</td>
       <td class="num">${r.acres<10 ? r.acres.toFixed(2) : fmt(r.acres)}</td><td class="num">${r.dist ?? '—'}</td><td class="num">${r.mi==null ? '—' : (+r.mi).toFixed(2)}</td></tr>`).join('');
 }
+let sSort = ['address',1];
+const moneyK = v => v>=1e6 ? '$'+(v/1e6).toFixed(2)+'M' : v>=1e4 ? '$'+fmt(v/1e3)+'K' : '$'+fmt(v);
+function drawSale(){
+  const rows = D.props.features.map(f=>f.properties).filter(keepProp).map(p=>({...p, cost: p.deal==='sale' ? p.price : p.rent_month}));
+  const [k,d] = sSort;   // missing prices and sizes always go last; rents and sale prices never mix
+  const tier = p => isMed(p) ? 0 : p.fit==='Office' ? 1 : 2;
+  rows.sort((a,b)=> (k==='address' ? 0 : (a[k]==null)-(b[k]==null)) || (k==='cost' ? a.deal.localeCompare(b.deal) : 0) ||
+    (k==='fit' ? d*(tier(a)-tier(b)) : sorter(sSort)(a,b)) || a.address.localeCompare(b.address, undefined, {numeric:true}));
+  el('stable').innerHTML = thead([['address','Address'],['cost','Price or rent'],['sqft','Sq ft']], sSort) + rows.map(p=>
+    `<tr class="r" tabindex="0" data-a="${esc(p.address)}" data-d="${p.deal}"><td><b>${propIcon(p)}${esc(p.address)}</b><span>${esc(p.about)}</span></td><td>${p.deal==='sale' ? (p.price ? moneyK(p.price) : '–') : p.rent_month ? moneyK(p.rent_month)+'/mo' : p.rate ? '$'+p.rate+'/sf/yr' : '–'}</td><td>${p.sqft ? sizeText(p) : '–'}</td></tr>`).join('')
+    + (rows.length ? '' : '<tr><td colspan="3">None match.</td></tr>');
+  el('snote').innerHTML = `${rows.length} of ${D.props.features.length} listings${filtOn()?' (zoning filter is on)':''}. A snapshot from ${longDate(D.props.features[0].properties.checked_on)}, not everything on the market. Monthly rents are estimates when a listing gives only a yearly rate. Click a row to zoom to it.`;
+}
+const FITS = Object.keys(FIT), nFit = f => D.props.features.filter(x=>x.properties.fit===f).length;
+el('sfit').innerHTML = '<option value="">All kinds of space</option>' + FITS.map(f=>`<option value="${esc(f)}">${esc(f)} (${nFit(f)})</option>`).join('');
+const K0 = {deal:'sale', tier:'candidate', page_checked:1, fit:'Office'};
+el('salekey').innerHTML = [[{},'Square $: for sale'],[{deal:'lease'},'Round L: for lease'],[{fit:FITS[0]},'Black: medical now or before'],[{},'Gray: office'],[{fit:FITS[2]},'White: retail or flex, would need converting'],
+  [{tier:'possible'},'Amber edge: zoning is case by case'],[{page_checked:0},'Dashed edge: unconfirmed']].map(([o,t])=>`<span>${propIcon({...K0,...o})}${t}</span>`).join('');
+el('sfit').onchange = ()=>{ saleFit = el('sfit').value; applyFilter(); };
+document.querySelectorAll('#sdeal button').forEach(b=>b.onclick=()=>{ saleDeal = b.dataset.d;
+  document.querySelectorAll('#sdeal button').forEach(x=>x.classList.toggle('on', x===b)); applyFilter(); });
 // a reminder on the map itself, so a filtered map isn't mistaken for the full result
 const chip = L.control({position:'topleft'}); chip.onAdd = ()=>{ const d = L.DomUtil.create('div','zchip'); L.DomEvent.disableClickPropagation(d); return d; };
 function drawChip(){
@@ -872,6 +1006,9 @@ tableClicks(el('atable'), aSort, drawAreas, tr=>{ const {o} = aRows[+tr.dataset.
   const c = turf.pointOnFeature(o.f).geometry.coordinates, ll = L.latLng(c[1], c[0]);
   map.fitBounds(L.geoJSON(o.f).getBounds(), {padding:[40,40], maxZoom:17, animate:false});
   pop.setLatLng(ll).setContent(landCard(o.f)).openOn(map); });
+tableClicks(el('stable'), sSort, drawSale, tr=>{ const f = D.props.features.find(f=>f.properties.address===tr.dataset.a && f.properties.deal===tr.dataset.d), id = propLayerId(f.properties);
+  setLayer(id, true); if(window.innerWidth<=820) setPanel(false);
+  const l = PROPS[id].getLayers().find(l=>l.feature===f); map.setView(l.getLatLng(), 16, {animate:false}); l.openPopup(); });
 applyFilter();
 
 // deep link: #check=lat,lng  or  #district=N  or  #zoning=C-MX

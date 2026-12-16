@@ -50,7 +50,7 @@ try {
   const expect = { elig: 'Candidate area', ind: 'Candidate area — industrial', zoning: 'Medical office or clinic', rev: 'Possible', excl: 'Off-limits', site: 'Childcare center' };
   for (const k of Object.keys(expect)) {
     const xy = await evaluate(`(async()=>{ map.setView([${pts[k]}], 16, {animate:false}); await new Promise(r=>setTimeout(r,500));
-      ${k==='site' ? '' : "Object.values(siteLayers).forEach(g=>map.removeLayer(g)); map.removeLayer(saps);"}
+      ${k==='site' ? '' : "Object.values(siteLayers).forEach(g=>map.removeLayer(g)); map.removeLayer(saps); Object.values(PROPS).forEach(g=>map.removeLayer(g));"}
       ${k==='site' ? "Object.values(siteLayers).forEach(g=>g.addTo(map)); saps.addTo(map);" : ''}
       ${k==='zoning' ? 'zoning.addTo(map);' : 'map.removeLayer(zoning);'}
       await new Promise(r=>setTimeout(r,200));
@@ -76,6 +76,15 @@ try {
       T(/medical office or clinic/i.test(body) && /source/i.test(body) && (await evaluate("([...document.querySelectorAll('.leaflet-popup.hpop .zi p')].pop()?.innerText||'').length")) > 20, `popup for ${k} describes the zoning, the rule and its source: ${body.replace(/\s+/g,' ').slice(0,260)}`);
     }
   }
+  // buildings for sale: click a row in the list, then the marker itself
+  await evaluate("Object.values(PROPS).forEach(g=>g.addTo(map)); medRings.addTo(map); map.closePopup()"); await sleep(200);
+  const at = async sel => evaluate(`(()=>{const e=document.querySelector('${sel}'); if(e.closest('#side')) e.scrollIntoView({block:'center'}); const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2];})()`);
+  const press = async ([x,y]) => { await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y }); for (const type of ['mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 }); await sleep(400); };
+  const saleHead = "document.querySelector('.leaflet-popup.hpop .hh')?.textContent||''";
+  await press(await at('#stable tr.r')); T(/^For (sale|lease)/.test(await evaluate(saleHead)), 'clicking a listing row opens its pop-up');
+  await evaluate("map.closePopup()"); await sleep(400);
+  const sxy = await evaluate("(()=>{const l=PROPS.lease.getLayers()[0]; map.setView(l.getLatLng(),17,{animate:false}); const p=map.latLngToContainerPoint(l.getLatLng()), r=map.getContainer().getBoundingClientRect(); return [r.left+p.x,r.top+p.y];})()");
+  await sleep(300); await press(sxy); T((await evaluate(saleHead)) === 'For lease', 'clicking a lease marker opens its pop-up'); await evaluate("map.closePopup()");
   // zoning filter with a real keyboard and mouse: type a code, click the first zone, then clear
   const clickEl = async sel => { const [x, y] = await evaluate(`(()=>{const e=document.querySelector('${sel}'); e.scrollIntoView({block:'center'}); const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2];})()`);
     for (const type of ['mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 }); await sleep(400); };
