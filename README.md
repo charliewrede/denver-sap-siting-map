@@ -65,7 +65,7 @@ marks it "possible."
 
 ## What the map does
 
-- **Click pop-ups on everything** (hover highlights): candidate and possible areas show their size, zone districts, council district and distance to the nearest existing program. Off-limits land names the school or childcare center that blocks it and the distance in feet. Unshaded land shows its zone district. Every school, childcare center and program dot shows its details.
+- **Click pop-ups on everything** (hover highlights): candidate and possible areas are split by zone district, and each piece opens with a plain-language description of its zoning, then its size, the rule for a medical office, council district and distance to the nearest existing program. Off-limits land names the school or childcare center that blocks it and the distance in feet. Unshaded land describes its zoning too. Every school, childcare center and program dot shows its details.
 - **Address check:** search an address (Esri geocoder) for a result card with the verdict, nearest school or center, distance, zone district and council district, plus a 1,000 ft circle and a measured line on the map.
 - **Layer panel with built-in definitions:** every layer has an ⓘ explaining *what it is* and *why it matters*.
 - **City Council district table:** sortable, with click-to-zoom.

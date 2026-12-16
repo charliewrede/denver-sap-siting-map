@@ -211,6 +211,11 @@ What changed from the estimate:
 - **Removed:** D-CV, CMP-NWC-R, B-A-4, R-3-X and R-X (not permitted) and R-5 (city-run health centers only).
 - **Moved to case by case:** 6,119 acres of otherwise permitted land with a waiver or condition. The zoning layer records that one exists, not what it says.
 
+**Plain-language descriptions.** The same file gives every district a name and a one- or two-sentence
+description, paraphrased from the code's intent statements or, for most Former Chapter 59 districts,
+from the city's Zone District Descriptions page. `description_source` records which. They are
+summaries: the code itself governs.
+
 This shows where a medical office is allowed. Whether a syringe program *is* that use is CPD's call.
 
 ### 6.9 Overlay
@@ -224,6 +229,10 @@ industrial = candidate ∩ union(permitted I-A / I-B zoning)   # subset, shaded 
 Industrial candidate land (5,835 of 12,088 acres) meets the same rules but gets its own color and
 switch, since much of it is warehouses and rail yards. Industrial mixed use (I-MX) stays in the main
 group. The `industrial` field in `eligible_areas.geojson` carries the flag.
+
+Areas are then cut along zone district lines (`split_by_zone`), so each polygon has exactly one kind
+of zoning to describe: 815 candidate and 402 possible polygons. Each PUD is kept separate. The cut
+does not change the total acreage.
 
 Each result is exploded to single polygons. Slivers under 2,500 sq ft (about 50 × 50 ft, too
 small to hold a building) are dropped, and acreage is computed.
@@ -265,7 +274,7 @@ disk or from any static host.
 
 ### 7.2 Packaging the data (`web_map.py`)
 
-- **Simplification** (in feet, before reprojection): 4 ft for the buffer and result polygons, 8 ft for zoning, 15 ft for boundaries. Coordinates are snapped to a 6-decimal grid (about 10 cm) with `shapely.set_precision`, which keeps polygons valid, unlike plain rounding (see problem #18). After simplifying, each result layer has the layers above it subtracted (candidate minus off-limits, possible minus both), so a point on screen belongs to exactly one category. The file went from 9 MB (folium) to 3 MB.
+- **Simplification** (in feet, before reprojection): 1 ft for the buffer and result polygons (so neighboring zone pieces still meet), 8 ft for zoning, 15 ft for boundaries. Coordinates are snapped to a 6-decimal grid (about 10 cm) with `shapely.set_precision`, which keeps polygons valid, unlike plain rounding (see problem #18). After simplifying, each result layer has the layers above it subtracted (candidate minus off-limits, possible minus both), so a point on screen belongs to exactly one category. The file went from 9 MB (folium) to 3 MB.
 - **De-duplication for display** (`dedupe_sites`): points of the same type within 150 ft are merged, and same-named schools from different sources are merged up to 2,000 ft apart (a union-find over spatial clusters). NCES records take precedence for name and location. 1,371 records become 741 unique sites. The buffer itself always uses every record.
 - **Campus labels:** each campus polygon takes the name of its nearest school, so the location check can say "Contemporary Learning Academy (campus edge)."
 - An **inverse mask** (a large box minus Denver) dims everything outside the county.

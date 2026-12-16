@@ -130,6 +130,15 @@ def main(offline):
     missing = set(zoning.ZONE_DISTRICT.dropna()) - set(table.zone_district)
     check(not missing, f"every zone district has a medical-office rule and citation {missing or ''}")
     check((table.citation != "").all(), f"all {len(table)} zoning rules carry a citation")
+    check((table.zone_description.str.len() > 10).all() and (table.zone_name != "").all(),
+          f"all {len(table)} zone districts have a plain-language name and description")
+    for name in ("eligible_areas", "eligible_needs_zoning_review"):
+        g = load(name).to_crs(F)
+        one = gpd.sjoin(g.assign(geometry=g.representative_point()), zoning[["ZONE_DISTRICT", "geometry"]],
+                        predicate="within")
+        off = int((one.groupby(level=0).apply(lambda d: d.zones.iloc[0] not in set(d.ZONE_DISTRICT))).sum())
+        check(one.index.nunique() == len(g) and off == 0,
+              f"{name}: each of {len(g)} polygons lies in the one zone district it describes ({off} wrong)")
     eg = load("eligible_areas").to_crs(F)
     zi = zoning[(zoning.cls == "Permitted") & m.is_industrial(zoning)].union_all()
     rp = eg.representative_point()

@@ -225,6 +225,24 @@ def is_industrial(z):
     return z["ZONE_DISTRICT"].fillna("").str.match(r"I-[AB012](?![A-Z0-9])")
 
 
+def split_by_zone(areas, zones):
+    """Cut result areas along zone district lines. One row per connected piece of one district."""
+    keys = ["zones", "pud", "restricted"]
+    z = zones[keys + ["geometry"]].dissolve(keys, as_index=False)
+    # a few source zoning polygons overlap by slivers: give each spot to one district only
+    used, geoms = None, []
+    for g in z.geometry:
+        geoms.append(make_valid(g) if used is None else make_valid(g.difference(used)))
+        used = geoms[-1] if used is None else used.union(geoms[-1])
+    z["geometry"] = geoms
+    out = gpd.overlay(areas.drop(columns="acres"), z, how="intersection", keep_geom_type=True)
+    attrs = [c for c in out.columns if c != "geometry"]
+    out = out.dissolve(attrs, as_index=False).explode(index_parts=False)
+    out = out[out.area > 100]
+    out["acres"] = (out.area / 43560).round(2)
+    return out.reset_index(drop=True)
+
+
 def has_restriction(z):
     """True where the city's zoning layer records a waiver or condition on the property."""
     return z["WAIVERS"].notna() | z["CONDITIONS"].notna()
@@ -372,18 +390,13 @@ def main(refresh=False):
                        ignore_index=True)
     rev_g = to_gdf(review, "Outside buffer + medical office case by case")
 
-    # main zone districts inside each candidate / possible polygon (for hover cards)
-    zidx = zoning[["ZONE_DISTRICT", "geometry"]].reset_index(drop=True)
-    def top_zones(geom):
-        cand = zidx.iloc[zidx.sindex.query(geom, predicate="intersects")]
-        if cand.empty:
-            return ""
-        a = pd.Series(cand.geometry.intersection(geom).area.values,
-                      index=cand["ZONE_DISTRICT"].fillna("—").values).groupby(level=0).sum()
-        a = a.sort_values(ascending=False)
-        return ", ".join(a[a >= 0.05 * a.sum()].index[:3])
-    for g in (elig_g, rev_g):
-        g["zones"] = g.geometry.apply(top_zones)
+    # split each area by zone district, so every polygon has one kind of zoning to describe
+    # (neighboring PUDs stay separate: each one has its own rules)
+    zk = zoning[["ZONE_DISTRICT", "PUD_NUM", "medical_class", "restricted", "geometry"]].copy()
+    zk["zones"] = zk["ZONE_DISTRICT"].fillna("—")
+    zk["pud"] = zk["PUD_NUM"].where(zk["zones"] == "PUD").fillna("").astype(str)
+    elig_g = split_by_zone(elig_g, zk[zk.medical_class == "Permitted"])
+    rev_g = split_by_zone(rev_g, zk[zk.medical_class == "Case by case"])
 
     # council-district attribution
     council = council[council["DIST_NUM"].notna()]  # drop the 2 citywide at-large seats

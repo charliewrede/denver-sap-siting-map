@@ -149,6 +149,9 @@
     header h1{font-size:18px}
     .leaflet-control-scale{display:none}
   }
+.zi{margin:0 0 8px;padding:0 0 8px;border-bottom:1px solid #e2e8f0}
+.zi b{font-size:13.5px;color:#0f172a} .zi i{font-style:normal;margin-left:6px;padding:1px 6px;border-radius:5px;background:#eef2f7;color:#475569;font-size:11px;font-weight:600;white-space:nowrap}
+.zi p{margin:4px 0 0;font-size:12px;line-height:1.45;color:#334155}
 </style>
 </head>
 <body>
@@ -319,7 +322,7 @@ const ind  = L.geoJSON(D.eligible, {renderer:polyR, style:IND_STYLE,  filter:f=>
 const rev  = L.geoJSON(D.review,   {renderer:polyR, style:REV_STYLE});
 
 const ZC = {'Permitted':'#10b981','Case by case':'#fbbf24','Not permitted':'#94a3b8'};
-const zoneRule = z => (D.zrules[z.properties.ZONE_DISTRICT] || ['Not in the rule table; ask CPD','—']);
+const zoneRule = z => (D.zrules[z.properties.ZONE_DISTRICT] || ['Not in the rule table; ask CPD','—','','No description available.']);
 const IND_NOTE = 'This is an industrial district: check transit, sidewalks and neighbors before relying on it.';
 const RESTRICTED = 'This property has a waiver or condition on record that may limit its uses. Check the rezoning ordinance.';
 const zoning = L.geoJSON(D.zoning, {renderer:polyR,
@@ -386,11 +389,20 @@ const rings = L.layerGroup(D.saps.features.map(f=>{const [x,y]=f.geometry.coordi
 
 
 /* ------------------------------------------------------------------ popups (click) + hover highlight */
-function card(color, title, rows, foot){
-  return `<div class="hc"><div class="hh" style="background:${color}">${title}</div><div class="hb">`+
+function card(color, title, rows, foot, intro){
+  return `<div class="hc"><div class="hh" style="background:${color}">${title}</div><div class="hb">${intro||''}`+
     rows.filter(Boolean).map(([k,v])=>`<div class="hr"><span>${k}</span><b>${v}</b></div>`).join('')+
     (foot?`<div class="hf">${foot}</div>`:'')+`</div></div>`;
 }
+// plain-language description of a zone district, shown at the top of every land popup.
+// z = {zone, pud, restricted, cls}
+const zInfo = p => ({zone:p.zones||p.ZONE_DISTRICT||'—', pud:p.pud, restricted:p.restricted, cls:p.medical_class});
+const ruleOf = z => D.zrules[z.zone] || zoneRule({properties:{ZONE_DISTRICT:z.zone}});
+function zoneIntro(z){ const r = ruleOf(z);
+  return `<div class="zi"><b>${esc(r[2]||'Zone district')}</b><i>${esc(z.zone)}${z.pud?' '+esc(z.pud):''}</i><p>${esc(r[3])}</p></div>`; }
+function zoneRows(z){ const r = ruleOf(z);
+  return [['Medical office or clinic', z.restricted && z.cls!=='Not permitted' ? `${esc(r[0])}, <b>but</b> this property has a waiver or condition on record` : esc(r[0])],
+    ['Source', `<span class="mut" style="max-width:none">${esc(r[1])}</span>`]]; }
 // one shared popup; clicking a feature fills it with that feature's card
 const pop = L.popup(POP);
 // hover highlights the feature under the mouse; click opens its popup. fn(feature, latlng) -> html
@@ -405,20 +417,20 @@ const councilRow = ll => { const c = findIn(IDX.council, ptOf(ll));
 const progRow = mi => (mi!=null && isFinite(mi)) ? ['Nearest existing program', `${(+mi).toFixed(2)} mi`] : null;
 
 [elig, ind].forEach(g=>hoverable(g, (f, ll)=>{ const p=f.properties; return card(p.industrial ? '#0369a1' : '#059669', p.industrial ? 'Candidate area — industrial land' : 'Candidate area', [
-    ['Size', `${p.acres<1 ? p.acres.toFixed(2) : fmt(p.acres)} acres`],
-    ...codeRows(ll),
+    ['Size', `${p.acres<1 ? p.acres.toFixed(2) : fmt(p.acres)} acres in this zone`],
+    ...zoneRows(zInfo(p)),
     ['Council district', p.council_district ? `${p.council_district} · ${esc(p.council_rep)}` : '—'],
     progRow(p.mi_to_nearest_existing_sap)],
-  'Clear of the 1,000 ft rule, and the zoning code allows a medical office or clinic here. Confirm with CPD that a syringe program counts as that use.' + (p.industrial ? ' '+IND_NOTE : '')); },
+  'Clear of the 1,000 ft rule, and the zoning code allows a medical office or clinic here. Confirm with CPD that a syringe program counts as that use.' + (p.industrial ? ' '+IND_NOTE : ''), zoneIntro(zInfo(p))); },
   {weight:3, fillOpacity:.68}));
 hoverable(rev, (f, ll)=>{ const p=f.properties; return card('#d97706', 'Possible — zoning is case by case', [
-    ['Size', `${p.acres<1 ? p.acres.toFixed(2) : fmt(p.acres)} acres`],
-    ...codeRows(ll),
+    ['Size', `${p.acres<1 ? p.acres.toFixed(2) : fmt(p.acres)} acres in this zone`],
+    ...zoneRows(zInfo(p)),
     ['Council district', p.council_district ? `${p.council_district} · ${esc(p.council_rep)}` : '—'],
     progRow(p.mi_to_nearest_existing_sap)],
-  'Clear of the 1,000 ft rule, but a clinic here depends on site-specific zoning, a waiver or condition, or extra review.'); },
+  'Clear of the 1,000 ft rule, but a clinic here depends on site-specific zoning, a waiver or condition, or extra review.', zoneIntro(zInfo(p))); },
   {weight:3, fillOpacity:.6});
-hoverable(excl, (f, ll)=>{ const n = nearestSensitive(ptOf(ll));
+hoverable(excl, (f, ll)=>{ const n = nearestSensitive(ptOf(ll)), zf = findIn(IDX.zoning, ptOf(ll)), z = zf && zInfo(zf.properties);
   let who = '—';
   if(n.f){ if(n.kind==='site'){ const p=n.f.properties;
       const t = p.category==='Public school (K-12)' ? (p.level==='Elementary'?'elementary school':'public school') : p.category.toLowerCase();
@@ -426,23 +438,17 @@ hoverable(excl, (f, ll)=>{ const n = nearestSensitive(ptOf(ll));
     else who = `${esc(n.f.properties.name||'School')} <span class="mut">(school property)</span>`; }
   return card('#dc2626', 'Off-limits — within 1,000 ft', [
     ['Closest school / center', who], ['Distance', n.d===0 ? 'on school property' : `${fmt(n.d)} ft`],
-    ...(map.hasLayer(zoning) ? codeRows(ll) : []), councilRow(ll)],
+    ...(z ? [['Zoning', `${esc(ruleOf(z)[2])} <span class="mut">(${esc(z.zone)})</span>`], ...(map.hasLayer(zoning) ? zoneRows(z) : [])] : []), councilRow(ll)],
     'Too close to a school or licensed childcare center. Would need a Board of Public Health variance.'); },
   {weight:2, opacity:.9, fillOpacity:.3});
 hoverable(denverFill, (f, ll)=>{ const z = findIn(IDX.zoning, ptOf(ll));
   return card('#64748b', 'Clear of 1,000 ft · wrong zoning', [
-    ['Zone district', z ? esc(z.properties.ZONE_DISTRICT) : 'none (street right-of-way)'], councilRow(ll)],
-    z ? 'Passes the distance rule, but the zoning code does not allow a medical office or clinic here.' : 'Streets and rights-of-way have no zone district.'); });
-// zoning rule at the clicked point: district, what its use table says, and the citation
-function codeRows(ll){ const z = findIn(IDX.zoning, ptOf(ll)); if(!z) return [];
-  const [note,cite] = zoneRule(z);
-  return [['Zone district', esc(z.properties.ZONE_DISTRICT)],
-    ['Zoning code says', z.properties.restricted && z.properties.medical_class==='Case by case' ? `${esc(note)}, <b>but</b> this property has a waiver or condition on record` : esc(note)],
-    ['Source', `<span class="mut" style="max-width:none">${esc(cite)}</span>`]]; }
-hoverable(zoning, (f)=>{ const p=f.properties, [note,cite]=zoneRule(f);
+    ...(z ? zoneRows(zInfo(z.properties)) : [['Zone district', 'none (street right-of-way)']]), councilRow(ll)],
+    z ? 'Passes the distance rule, but the zoning code does not allow a medical office or clinic here.' : 'Streets and rights-of-way have no zone district.', z ? zoneIntro(zInfo(z.properties)) : ''); });
+hoverable(zoning, (f)=>{ const p=f.properties, z=zInfo(p);
   return card(p.medical_class==='Permitted' ? '#059669' : p.medical_class==='Case by case' ? '#d97706' : '#64748b',
-    `Zone district ${esc(p.ZONE_DISTRICT||'—')}`, [['Medical office or clinic', esc(p.medical_class)], ['What the code says', esc(note)]],
-    (p.restricted && p.medical_class!=='Not permitted' ? RESTRICTED+' ' : '') + 'Source: ' + esc(cite)); }, {weight:2, opacity:.9});
+    `Medical office or clinic: ${esc(p.medical_class).toLowerCase()}`, zoneRows(z),
+    p.restricted && p.medical_class!=='Not permitted' ? RESTRICTED : '', zoneIntro(z)); }, {weight:2, opacity:.9});
 hoverable(campus, (f)=>card('#1e3a8a', 'School property', [['School', esc(f.properties.name||'—')]],
     'The 1,000 ft is measured from the edge of this outline.'), {weight:2.5, fillOpacity:.3});
 hoverable(councilShade, (f)=>{ const p=f.properties; return card('#3730a3', `Council District ${p.DIST_NUM}`, [
@@ -667,7 +673,7 @@ function check(lat, lng, label){
       ${label?row('Location', esc(label)):row('Location', `${lat.toFixed(5)}, ${lng.toFixed(5)}`)}
       ${row('Nearest school / center', nearTxt)}
       ${row('Distance', near.d===0 ? 'On a school campus' : `${fmt(near.d)} ft`)}
-      ${row('Zone district', z ? `${esc(z.properties.ZONE_DISTRICT)} <span style="font-weight:400;color:#64748b">· medical office: ${z.properties.medical_class.toLowerCase()}</span>` : '—')}
+      ${row('Zoning', z ? `${esc(zoneRule(z)[2])} (${esc(z.properties.ZONE_DISTRICT)}) <span style="font-weight:400;color:#64748b">· medical office: ${z.properties.medical_class.toLowerCase()}<br>${esc(zoneRule(z)[3])}</span>` : '—')}
       ${row('Council district', cd ? `${cd.properties.DIST_NUM} · ${esc(cd.properties.DIST_REP)}` : '—')}
       ${row('Nearest existing program', isFinite(sapD) ? `${esc(sapN)} · ${sapD.toFixed(2)} mi` : '—')}
       ${border?'<div class="warn">Borderline: within ~100 ft of the 1,000 ft line. Get an official measurement from CPD before relying on this.</div>':''}

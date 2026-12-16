@@ -47,7 +47,7 @@ try {
     const zf = D.zoning.features.find(f=>{ if(f.properties.ZONE_DISTRICT!=='D-CV' && f.properties.medical_class!=='Not permitted') return false;
       const p=turf.pointOnFeature(f); return turf.booleanPointInPolygon(p,f) && findIn(IDX.zoning,p)===f && ![IDX.elig,IDX.rev,IDX.excl].some(ix=>findIn(ix,p)); });
     return {elig:c2(big(only(false),'eligible')), ind:c2(big(only(true),'eligible')), zoning:c2(zf), rev:c2(big(D.review,'review')), excl:[site.geometry.coordinates[1]+0.0012, site.geometry.coordinates[0]], site:[site.geometry.coordinates[1], site.geometry.coordinates[0]]}; })()`);
-  const expect = { elig: 'Candidate area', ind: 'Candidate area — industrial', zoning: 'Zone district', rev: 'Possible', excl: 'Off-limits', site: 'Childcare center' };
+  const expect = { elig: 'Candidate area', ind: 'Candidate area — industrial', zoning: 'Medical office or clinic', rev: 'Possible', excl: 'Off-limits', site: 'Childcare center' };
   for (const k of Object.keys(expect)) {
     const xy = await evaluate(`(async()=>{ map.setView([${pts[k]}], 16, {animate:false}); await new Promise(r=>setTimeout(r,500));
       ${k==='site' ? '' : "Object.values(siteLayers).forEach(g=>map.removeLayer(g)); map.removeLayer(saps);"}
@@ -73,7 +73,7 @@ try {
     T(head.startsWith(expect[k]) && (k!=='elig' || head==='Candidate area'), `click on ${k} opens popup: ${head}`);
     if (['elig','ind','rev','zoning'].includes(k)) {
       const body = await evaluate("[...document.querySelectorAll('.leaflet-popup.hpop .hb')].pop()?.innerText || ''");
-      T(/code says/i.test(body) && /source/i.test(body), `popup for ${k} shows the zoning rule and its source: ${body.replace(/\s+/g,' ').slice(0,260)}`);
+      T(/medical office or clinic/i.test(body) && /source/i.test(body) && (await evaluate("([...document.querySelectorAll('.leaflet-popup.hpop .zi p')].pop()?.innerText||'').length")) > 20, `popup for ${k} describes the zoning, the rule and its source: ${body.replace(/\s+/g,' ').slice(0,260)}`);
     }
   }
   T(errors.length === 0, `no JS exceptions ${errors.join(' | ')}`);

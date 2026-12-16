@@ -163,6 +163,7 @@ def build_web_map(out_path, denver, council, zoning, excl, elig, rev, sites, cam
 
     council_j = council.merge(by_dist, left_on="DIST_NUM", right_on="council_district")
     zoning_s = zoning[["ZONE_DISTRICT", "ZONE_DIST_TYPE", "medical_class", "restricted", "geometry"]].copy()
+    zoning_s["pud"] = zoning["PUD_NUM"].where(zoning["ZONE_DISTRICT"] == "PUD").fillna("").astype(str)
     zoning_s["ZONE_DISTRICT"] = zoning_s["ZONE_DISTRICT"].fillna("—")
 
     # inverse mask: a big box minus Denver, to dim everything outside the county
@@ -173,12 +174,12 @@ def build_web_map(out_path, denver, council, zoning, excl, elig, rev, sites, cam
                                           maxy + 200000).difference(dg)], crs=denver.crs)
 
     sap_props = [c for c in ["name", "address", "note"] if c in saps]
-    elig_props = ["acres", "zones", "council_district", "council_rep", "mi_to_nearest_existing_sap", "industrial"]
+    elig_props = ["acres", "zones", "council_district", "council_rep", "mi_to_nearest_existing_sap", "industrial", "restricted", "pud"]
     elig_props = [p for p in elig_props if p in elig]
 
     # Simplify the three result layers once, then make them mutually exclusive
     # (priority: off-limits > candidate > possible) so edges never overlap on the web map.
-    def _simp(g, ft=4):
+    def _simp(g, ft=1):  # fine enough that neighboring zone pieces still meet
         g = g.copy()
         g["geometry"] = g.geometry.simplify(ft, preserve_topology=True).make_valid().apply(_polygonal)
         return g
@@ -220,15 +221,15 @@ def build_web_map(out_path, denver, council, zoning, excl, elig, rev, sites, cam
         "exclusion": to_geojson(excl_w, ["acres"]),
         "eligible": to_geojson(elig_w, elig_props),
         "review": to_geojson(rev_w, [p for p in elig_props if p != "industrial"]),
-        "zoning": to_geojson(zoning_s, ["ZONE_DISTRICT", "ZONE_DIST_TYPE", "medical_class", "restricted"],
+        "zoning": to_geojson(zoning_s, ["ZONE_DISTRICT", "ZONE_DIST_TYPE", "medical_class", "restricted", "pud"],
                              simplify_ft=8, nd=6),
         "campus": to_geojson(camp, ["name"], simplify_ft=4),
         "sites": to_geojson(sites_d, ["name", "aka", "category", "address", "sources", "inside_denver",
                                       "grades", "level"]),
         "homes": to_geojson(homes_d, ["name", "address"]),
         "saps": to_geojson(saps, sap_props),
-        # per-district rule behind the zoning layer: [note, citation]
-        "zrules": {r.zone_district: [r.note, r.citation] for r in pd.read_csv(
+        # per-district rule behind the zoning layer: [note, citation, plain name, plain description]
+        "zrules": {r.zone_district: [r.note, r.citation, r.zone_name, r.zone_description] for r in pd.read_csv(
             Path(__file__).resolve().parent / "zoning_medical_use.csv", keep_default_na=False).itertuples()},
         "stats": stats,
     }
