@@ -91,6 +91,8 @@ setTimeout(async()=>{ try{
   const cbs=[...document.querySelectorAll('#layers input[type=checkbox]')];
   const count=()=>{let n=0; map.eachLayer(()=>n++); return n;};
   T([...Object.values(PROPS),medRings].every(g=>map.hasLayer(g)) && ![...Object.values(ctxLayers),overdose].some(g=>map.hasLayer(g)), `map opens with all 5 listing layers on and all background layers off (${[...Object.values(PROPS),medRings].map(g=>g.getLayers().length)})`);
+  { const on=()=>[council,dlabels].map(l=>map.hasLayer(l)).join(), a=on(); setLayer('council',true); const b=on(); setLayer('council',false); const c=on(); selectDistrict(3); const d=on(); selectDistrict(3); setLayer('council',false);
+    T([a,b,c,d].join('|')==='false,false|true,true|false,false|true,true', `council districts start off, switch on and off, and turn on when a district is picked (${[a,b,c,d].join('|')})`); }
   const n0=count(); cbs.forEach(c=>c.click()); cbs.forEach(c=>c.click());
   T(count()===n0, `${cbs.length} layer switches toggle off/on cleanly`);
   const infos=[...document.querySelectorAll('.info')]; let ok=0;
@@ -108,10 +110,11 @@ setTimeout(async()=>{ try{
   // mouse events at the screen pixel of known features: hover must open nothing, click must open the popup
   const wait = ms=>new Promise(r=>setTimeout(r,ms));
   const popHead = ()=>{ const h=[...document.querySelectorAll('.leaflet-popup.hpop .hh')].pop(); return h?h.textContent:'(none)'; };
+  await wait(800);   // let the address search finish its zoom, or it undoes the first setView below
   let hoverPops = 0;
   const hov = async ll=>{ map.closePopup(); map.setView(ll, 16, {animate:false}); await wait(200);
     const p=map.latLngToContainerPoint(ll), r=map.getContainer().getBoundingClientRect();
-    const x=r.left+p.x, y=r.top+p.y, el=document.elementFromPoint(x,y), o={clientX:x,clientY:y,bubbles:true,cancelable:true,view:window};
+    const x=r.left+p.x, y=r.top+p.y, el=document.elementFromPoint(x,y)||(()=>{throw new Error(`no element at ${x},${y}; map ${r.left},${r.top},${r.width},${r.height}; window ${innerWidth}x${innerHeight}; scroll ${scrollX},${scrollY}`)})(), o={clientX:x,clientY:y,bubbles:true,cancelable:true,view:window};
     for(const t of ['mouseover','mousemove']) el.dispatchEvent(new MouseEvent(t,o));
     await wait(100); if(popHead()!=='(none)') hoverPops++;
     for(const t of ['mousedown','mouseup','click']) el.dispatchEvent(new MouseEvent(t,o));

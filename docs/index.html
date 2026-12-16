@@ -211,6 +211,15 @@ body.areas-open #areas{display:flex} body.areas-open #map{height:60%}
       <div id="result"></div>
     </section>
 
+    <section id="sf">
+      <h2>Find a building or space</h2>
+      <div class="seg" id="sdeal"><button data-d="" class="on">Buy or lease</button><button data-d="sale">Buy</button><button data-d="lease">Lease</button></div>
+      <select id="sfit" aria-label="Kind of building"></select>
+      <div class="zbox sbox" id="sbox"><table id="stable"></table></div>
+      <div class="salekey" id="salekey"></div>
+      <div class="hint" id="snote"></div>
+    </section>
+
     <section id="zf">
       <h2>Find land by zoning</h2>
       <div class="search">
@@ -223,15 +232,6 @@ body.areas-open #areas{display:flex} body.areas-open #map{height:60%}
       <div id="zmsg"></div>
       <button class="zbtn" id="aopen">Open table of matching areas</button>
       <div class="hint">Filters the candidate, possible and medical office zoning layers, and the buildings for sale or lease. Click a zone to show only that zone and zoom to it. <b>Cand.</b> and <b>Poss.</b> are acres.</div>
-    </section>
-
-    <section id="sf">
-      <h2>Find a building or space</h2>
-      <div class="seg" id="sdeal"><button data-d="" class="on">Buy or lease</button><button data-d="sale">Buy</button><button data-d="lease">Lease</button></div>
-      <select id="sfit" aria-label="Kind of building"></select>
-      <div class="zbox sbox" id="sbox"><table id="stable"></table></div>
-      <div class="salekey" id="salekey"></div>
-      <div class="hint" id="snote"></div>
     </section>
 
     <section>
@@ -395,7 +395,7 @@ const campus = L.geoJSON(D.campus, {renderer:polyR,
 let selDist = null;
 const cstyle = f => ({color:'#3730a3', weight: selDist===f.properties.DIST_NUM ? 4 : 2, opacity:.9,
   dashArray: selDist===f.properties.DIST_NUM ? null : '7 5', fill:false});
-const council = L.geoJSON(D.council, {pane:'lines', renderer:lineR, interactive:false, style:cstyle}).addTo(map);
+const council = L.geoJSON(D.council, {pane:'lines', renderer:lineR, interactive:false, style:cstyle});
 const shadeMax = Math.max(...D.council.features.map(f=>f.properties.pct_eligible_likely));
 const councilShade = L.geoJSON(D.council, {renderer:polyR,
   style:f=>({stroke:false, fillColor:'#4338ca', fillOpacity: .06 + .5*f.properties.pct_eligible_likely/shadeMax})});
@@ -403,7 +403,7 @@ const dlabels = L.layerGroup(D.council.features.map(f=>{
   const p = turf.pointOnFeature(f).geometry.coordinates;
   return L.marker([p[1],p[0]], {pane:'dlabels', interactive:false,
     icon:L.divIcon({className:'', html:`<div class="dlabel">${f.properties.DIST_NUM}</div>`, iconSize:[28,28], iconAnchor:[14,14]})});
-})).addTo(map);
+}));
 
 // hover = highlight only (popups open on click), as in the DPS and Gateway2Work maps
 function growOnHover(m){
@@ -672,7 +672,7 @@ const LAYERS = [
    what:'A half-mile circle around each existing fixed program.',
    why:'A candidate inside a ring would mostly serve people who can already walk to an existing program.'},
   {id:'council', t:'City Council districts', sub:'Boundaries & district numbers',
-   sw:'<span class="sw" style="border:2px dashed #3730a3"></span>', l:L.layerGroup([council, dlabels]), on:true, pre:true,
+   sw:'<span class="sw" style="border:2px dashed #3730a3"></span>', l:L.layerGroup([council, dlabels]), on:false,
    what:'The 11 City Council district boundaries. Click a row in the district table below to zoom to one.',
    why:'Council members matter for community support. Use it to see which districts have candidate land.'},
   {id:'shade', t:'Districts shaded by candidate land', sub:'Darker = more room',
@@ -703,9 +703,9 @@ LAYERS.forEach(o=>{
   btn.onclick = e=>{ e.preventDefault(); wrap.classList.toggle('open'); };
   if(!o.note){
     const cb = wrap.querySelector('input');
-    cb.onchange = ()=>{ if(cb.checked){ if(o.pre){council.addTo(map); dlabels.addTo(map);} else o.l.addTo(map);} else { if(o.pre){map.removeLayer(council); map.removeLayer(dlabels);} else map.removeLayer(o.l);} };
+    cb.onchange = ()=>{ if(cb.checked) o.l.addTo(map); else map.removeLayer(o.l); };
     o.cb = cb;
-    if(o.on && !o.pre) o.l.addTo(map);
+    if(o.on) o.l.addTo(map);
   }
   lp.appendChild(wrap);
 });
@@ -746,7 +746,7 @@ function drawTable(){
 }
 function selectDistrict(n){
   selDist = (selDist===n)? null : n; council.setStyle(cstyle); drawTable();
-  if(selDist!==null){ const f=D.council.features.find(f=>f.properties.DIST_NUM===n);
+  if(selDist!==null){ setLayer('council', true); const f=D.council.features.find(f=>f.properties.DIST_NUM===n);
     let b = L.geoJSON(f).getBounds();
     if(n===11){ b = L.latLngBounds([[39.74,-104.88],[39.83,-104.73]]); } // skip DIA panhandle
     map.fitBounds(b, {padding:[30,30]}); }
