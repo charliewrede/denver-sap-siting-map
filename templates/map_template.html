@@ -152,6 +152,28 @@
 .zi{margin:0 0 8px;padding:0 0 8px;border-bottom:1px solid #e2e8f0}
 .zi b{font-size:13.5px;color:#0f172a} .zi i{font-style:normal;margin-left:6px;padding:1px 6px;border-radius:5px;background:#eef2f7;color:#475569;font-size:11px;font-weight:600;white-space:nowrap}
 .zi p{margin:4px 0 0;font-size:12px;line-height:1.45;color:#334155}
+/* zoning filter */
+#zf select{width:100%;margin-top:8px;padding:8px 10px;border:1px solid #cbd5e1;border-radius:10px;font:inherit;font-size:13px;background:#fff;color:var(--ink)}
+.zsum{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin:10px 0 6px;font-size:12.5px;color:var(--ink2)}
+.lnk{border:0;background:none;padding:0;font:inherit;font-weight:600;color:var(--indigo);cursor:pointer;text-decoration:underline;white-space:nowrap}
+.zbox{max-height:232px;overflow-y:auto;border:1px solid var(--line);border-radius:10px}
+.zbox th,.abox th{position:sticky;top:0;background:#f8fafc;z-index:1;padding:6px 8px}
+.zbox td,.abox td{padding:6px 8px}
+.zbox td:first-child b{display:block;font-size:12.5px} .zbox td:first-child span{font-size:11.5px;color:var(--muted);line-height:1.25;display:block}
+.zbox tr.r,.abox tr.r{cursor:pointer} .zbox tr.r:hover,.abox tr.r:hover{background:#eef2ff} .zbox tr.on{background:#e0e7ff}
+.zbox tr:focus-visible,.abox tr:focus-visible{outline:2px solid var(--indigo);outline-offset:-2px}
+.zbtn{width:100%;margin-top:8px;padding:9px;border:1px solid var(--indigo);border-radius:8px;background:#fff;color:var(--indigo);font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+.zbtn:hover{background:#eef2ff}
+.zmsg{margin-top:8px;padding:8px 10px;border-radius:8px;background:#fffbeb;border:1px solid #fde68a;font-size:12.5px;color:#92400e}
+.zchip{background:var(--indigo);color:#fff;border-radius:8px;padding:7px 10px;font-size:12.5px;font-weight:600;box-shadow:0 2px 8px rgba(0,0,0,.25);max-width:min(340px,70vw)}
+.zchip button{margin-left:8px;border:0;background:rgba(255,255,255,.2);color:#fff;border-radius:5px;font:inherit;padding:2px 7px;cursor:pointer}
+#app{position:relative}
+#areas{display:none;position:absolute;left:380px;right:0;bottom:0;height:40%;background:#fff;border-top:1px solid #cbd5e1;box-shadow:0 -4px 16px rgba(15,23,42,.1);z-index:1050;flex-direction:column}
+body.areas-open #areas{display:flex} body.areas-open #map{height:60%}
+.ahead{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 14px;font-size:13px;border-bottom:1px solid var(--line)}
+.abox{flex:1;overflow:auto} .abox th,.abox td{text-align:left;white-space:nowrap} .abox .num{text-align:right}
+.abox .sw{display:inline-block;width:11px;height:11px;margin-right:6px;vertical-align:-1px}
+@media (max-width:820px){ #areas{left:0;height:45%} body.areas-open #map{height:55%} .leaflet-top .zchip{margin-top:62px} body.areas-open .zchip{display:none} }
 </style>
 </head>
 <body>
@@ -180,6 +202,20 @@
       </div>
       <div class="hint">Or click anything on the map for details. Hovering highlights it.</div>
       <div id="result"></div>
+    </section>
+
+    <section id="zf">
+      <h2>Find land by zoning</h2>
+      <div class="search">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <input id="zq" type="text" placeholder="Zone code or name, like C-MX or main street" aria-label="Search zoning by code or name" autocomplete="off">
+      </div>
+      <select id="zt" aria-label="Type of zoning"></select>
+      <div class="zsum"><span id="zsum" aria-live="polite"></span><button class="lnk" id="zclear">Clear</button></div>
+      <div class="zbox" id="zbox"><table id="ztable"></table></div>
+      <div id="zmsg"></div>
+      <button class="zbtn" id="aopen">Open table of matching areas</button>
+      <div class="hint">Filters the candidate, possible and medical office zoning layers. Click a zone to show only that zone and zoom to it. <b>Cand.</b> and <b>Poss.</b> are acres.</div>
     </section>
 
     <section>
@@ -260,6 +296,7 @@
     <footer id="foot"></footer>
   </aside>
   <div id="map"></div>
+  <div id="areas"><div class="ahead"><span id="acount"></span><button class="lnk" id="aclose">Close table</button></div><div class="abox"><table id="atable"></table></div></div>
   <button id="toggleSide">☰ Panel</button>
 </div>
 
@@ -321,6 +358,9 @@ const elig = L.geoJSON(D.eligible, {renderer:polyR, style:ELIG_STYLE, filter:f=>
 const ind  = L.geoJSON(D.eligible, {renderer:polyR, style:IND_STYLE,  filter:f=>!!f.properties.industrial});
 const rev  = L.geoJSON(D.review,   {renderer:polyR, style:REV_STYLE});
 
+// zoning filter state (see "zoning filter + attribute table" below)
+const FILT = {q:'', type:'', zone:null};
+const filtOn = () => !!(FILT.q || FILT.type || FILT.zone);
 const ZC = {'Permitted':'#10b981','Case by case':'#fbbf24','Not permitted':'#94a3b8'};
 const zoneRule = z => (D.zrules[z.properties.ZONE_DISTRICT] || ['Not in the rule table; ask CPD','—','','No description available.']);
 const IND_NOTE = 'This is an industrial district: check transit, sidewalks and neighbors before relying on it.';
@@ -328,7 +368,7 @@ const RESTRICTED = 'This property has a waiver or condition on record that may l
 const zoning = L.geoJSON(D.zoning, {renderer:polyR,
   // unlikely districts get no fill (outline only) so the layer doesn't wash the map gray
   style:f=>{ const unl = ZC[f.properties.medical_class]==='#94a3b8' || !ZC[f.properties.medical_class];
-    return {color:'#475569', weight:.4, opacity:.55, fill:true, fillColor: unl ? '#000' : ZC[f.properties.medical_class], fillOpacity: unl ? 0 : .32}; }});
+    return {color:'#475569', weight:.4, opacity:.55, fill:true, fillColor: unl ? (filtOn() ? '#64748b' : '#000') : ZC[f.properties.medical_class], fillOpacity: unl ? (filtOn() ? .3 : 0) : .32}; }});
 const campus = L.geoJSON(D.campus, {renderer:polyR,
   style:{color:'#1e3a8a', weight:1.2, fillColor:'#1e3a8a', fillOpacity:.18}});
 
@@ -416,21 +456,22 @@ const councilRow = ll => { const c = findIn(IDX.council, ptOf(ll));
   return ['Council district', c ? `${c.properties.DIST_NUM} · ${esc(c.properties.DIST_REP)}` : '—']; };
 const progRow = mi => (mi!=null && isFinite(mi)) ? ['Nearest existing program', `${(+mi).toFixed(2)} mi`] : null;
 
-[elig, ind].forEach(g=>hoverable(g, (f, ll)=>{ const p=f.properties; return card(p.industrial ? '#0369a1' : '#059669', p.industrial ? 'Candidate area — industrial land' : 'Candidate area', [
+function candCard(f){ const p=f.properties; return card(p.industrial ? '#0369a1' : '#059669', p.industrial ? 'Candidate area — industrial land' : 'Candidate area', [
     ['Size', `${p.acres<1 ? p.acres.toFixed(2) : fmt(p.acres)} acres in this zone`],
     ...zoneRows(zInfo(p)),
     ['Council district', p.council_district ? `${p.council_district} · ${esc(p.council_rep)}` : '—'],
     progRow(p.mi_to_nearest_existing_sap)],
-  'Clear of the 1,000 ft rule, and the zoning code allows a medical office or clinic here. Confirm with CPD that a syringe program counts as that use.' + (p.industrial ? ' '+IND_NOTE : ''), zoneIntro(zInfo(p))); },
-  {weight:3, fillOpacity:.68}));
-hoverable(rev, (f, ll)=>{ const p=f.properties; return card('#d97706', 'Possible — zoning is case by case', [
+  'Clear of the 1,000 ft rule, and the zoning code allows a medical office or clinic here. Confirm with CPD that a syringe program counts as that use.' + (p.industrial ? ' '+IND_NOTE : ''), zoneIntro(zInfo(p))); }
+function possCard(f){ const p=f.properties; return card('#d97706', 'Possible — zoning is case by case', [
     ['Size', `${p.acres<1 ? p.acres.toFixed(2) : fmt(p.acres)} acres in this zone`],
     ...zoneRows(zInfo(p)),
     ['Council district', p.council_district ? `${p.council_district} · ${esc(p.council_rep)}` : '—'],
     progRow(p.mi_to_nearest_existing_sap)],
-  'Clear of the 1,000 ft rule, but a clinic here depends on site-specific zoning, a waiver or condition, or extra review.', zoneIntro(zInfo(p))); },
-  {weight:3, fillOpacity:.6});
-hoverable(excl, (f, ll)=>{ const n = nearestSensitive(ptOf(ll)), zf = findIn(IDX.zoning, ptOf(ll)), z = zf && zInfo(zf.properties);
+  'Clear of the 1,000 ft rule, but a clinic here depends on site-specific zoning, a waiver or condition, or extra review.', zoneIntro(zInfo(p))); }
+const landCard = f => f.properties.industrial===undefined ? possCard(f) : candCard(f);
+[elig, ind].forEach(g=>hoverable(g, candCard, {weight:3, fillOpacity:.68}));
+hoverable(rev, possCard, {weight:3, fillOpacity:.6});
+function exclCard(f, ll){ const n = nearestSensitive(ptOf(ll)), zf = findIn(IDX.zoning, ptOf(ll)), z = zf && zInfo(zf.properties);
   let who = '—';
   if(n.f){ if(n.kind==='site'){ const p=n.f.properties;
       const t = p.category==='Public school (K-12)' ? (p.level==='Elementary'?'elementary school':'public school') : p.category.toLowerCase();
@@ -439,9 +480,12 @@ hoverable(excl, (f, ll)=>{ const n = nearestSensitive(ptOf(ll)), zf = findIn(IDX
   return card('#dc2626', 'Off-limits — within 1,000 ft', [
     ['Closest school / center', who], ['Distance', n.d===0 ? 'on school property' : `${fmt(n.d)} ft`],
     ...(z ? [['Zoning', `${esc(ruleOf(z)[2])} <span class="mut">(${esc(z.zone)})</span>`], ...(map.hasLayer(zoning) ? zoneRows(z) : [])] : []), councilRow(ll)],
-    'Too close to a school or licensed childcare center. Would need a Board of Public Health variance.'); },
-  {weight:2, opacity:.9, fillOpacity:.3});
+    'Too close to a school or licensed childcare center. Would need a Board of Public Health variance.'); }
+hoverable(excl, exclCard, {weight:2, opacity:.9, fillOpacity:.3});
 hoverable(denverFill, (f, ll)=>{ const z = findIn(IDX.zoning, ptOf(ll));
+  // the land may be a result whose layer is switched off or filtered out: say what it is, not "wrong zoning"
+  const pt = ptOf(ll), ex = findIn(IDX.excl, pt); if(ex) return exclCard(ex, ll);
+  const hid = findIn(IDX.elig, pt) || findIn(IDX.rev, pt); if(hid) return landCard(hid);
   return card('#64748b', 'Clear of 1,000 ft · wrong zoning', [
     ...(z ? zoneRows(zInfo(z.properties)) : [['Zone district', 'none (street right-of-way)']]), councilRow(ll)],
     z ? 'Passes the distance rule, but the zoning code does not allow a medical office or clinic here.' : 'Streets and rights-of-way have no zone district.', z ? zoneIntro(zInfo(z.properties)) : ''); });
@@ -552,10 +596,13 @@ LAYERS.forEach(o=>{
   if(!o.note){
     const cb = wrap.querySelector('input');
     cb.onchange = ()=>{ if(cb.checked){ if(o.pre){council.addTo(map); dlabels.addTo(map);} else o.l.addTo(map);} else { if(o.pre){map.removeLayer(council); map.removeLayer(dlabels);} else map.removeLayer(o.l);} };
+    o.cb = cb;
     if(o.on && !o.pre) o.l.addTo(map);
   }
   lp.appendChild(wrap);
 });
+
+const setLayer = (id, on) => { const cb = LAYERS.find(o=>o.id===id).cb; if(cb.checked!==on) cb.click(); };
 
 /* ------------------------------------------------------------------ stats */
 const pct = v => 100*v/S.total_acres;
@@ -717,10 +764,121 @@ async function geocode(text, magicKey){
   }catch(e){ alert('Geocoder unavailable — click the map instead.'); }
 }
 
-// deep link: #check=lat,lng  or  #district=N
+/* ------------------------------------------------------------------ zoning filter + attribute table */
+// Filters elig / ind / rev / zoning only: the other layers have no zone district.
+const areaStatus = p => p.industrial===undefined ? 'Possible' : p.industrial ? 'Candidate, industrial' : 'Candidate';
+const AREAS = [...D.eligible.features, ...D.review.features].map(f=>({f, p:f.properties, z:zInfo(f.properties), status:areaStatus(f.properties)}));
+const typeOf = code => (D.zrules[code]||[])[4] || 'Other';
+const words = s => s.toLowerCase().split(/[^a-z0-9.+]+/).filter(Boolean);
+// what a search can hit for one zone: the code from any segment on ("c-mx-3", "mx-3", "cmx3") and words of its name and type
+const ZKEYS = {};
+function zkeys(code){ return ZKEYS[code] ??= (()=>{ const seg = code.toLowerCase().split('-'), r = D.zrules[code]||[];
+  const tails = seg.map((_,i)=>seg.slice(i));
+  return {codes:[...tails.map(t=>t.join('-')), ...tails.map(t=>t.join(''))], seg, name:words(`${r[2]||''} ${r[4]||''}`), desc:words(r[3]||'')}; })(); }
+const isNum = t => /^[\d.]+$/.test(t);
+function tokenHit(t, k, pud, desc){
+  if(isNum(t)) return k.seg.includes(t) || k.name.includes(t) || (!!pud && words(pud).includes(t));  // "3" is not "30"
+  return k.codes.some(c=>c.startsWith(t)) || k.name.some(w=>w.startsWith(t)) || (!!pud && pud.toLowerCase()===t) || (desc && k.desc.some(w=>w.startsWith(t)));
+}
+let useDesc = false, toks = [];
+const textHit = (code, pud) => toks.every(t=>tokenHit(t, zkeys(code), pud, useDesc));
+const inSearch = (code, pud) => (!FILT.type || typeOf(code)===FILT.type) && textHit(code, pud);
+const inFilter = (code, pud) => inSearch(code, pud) && (!FILT.zone || code===FILT.zone);
+const FGROUPS = [elig, ind, rev, zoning].map(g=>({g, all:g.getLayers()}));
+const codeOf = p => p.zones || p.ZONE_DISTRICT;
+const ZPUDS = {}; D.zoning.features.forEach(f=>(ZPUDS[f.properties.ZONE_DISTRICT] ??= new Set()).add(f.properties.pud||''));
+const AC = a => a===0 ? '–' : a<1 ? '<1' : fmt(a);
+const el = i => document.getElementById(i);
+el('zt').innerHTML = '<option value="">All types of zoning</option>' +
+  [...new Set(Object.keys(ZPUDS).filter(z=>D.zrules[z]).map(typeOf))].sort().map(t=>`<option>${esc(t)}</option>`).join('');
+
+let zSort = ['cand',-1], aSort = ['acres',-1], zRows = [], aRows = [];
+const sorter = ([k,d]) => (a,b)=>{ const x=a[k], y=b[k]; return d*(typeof x==='number' && typeof y==='number' ? x-y : String(x??'').localeCompare(String(y??''), undefined, {numeric:true})); };
+const thead = (cols, s) => '<tr>'+cols.map(([k,t,c])=>`<th data-k="${k}" class="${c||''} ${k===s[0]?'sorted':''}">${t}${k===s[0]?(s[1]<0?' ↓':' ↑'):''}</th>`).join('')+'</tr>';
+
+function applyFilter(){
+  toks = FILT.q.toLowerCase().split(/[\s,()]+/).filter(Boolean);
+  // names and codes first; only if none match, look in the descriptions ("warehouse")
+  const anyHit = () => Object.entries(ZPUDS).some(([z,puds])=>[...puds].some(p=>textHit(z,p)));
+  useDesc = false; if(toks.length && !anyHit()) useDesc = true;
+  if(FILT.zone && ![...ZPUDS[FILT.zone]].some(p=>inSearch(FILT.zone,p))) FILT.zone = null;
+  const keep = p => inFilter(codeOf(p), p.pud);
+  map.closePopup();
+  FGROUPS.forEach(({g, all})=>all.forEach(l=>{ const want = keep(l.feature.properties);
+    if(want!==g.hasLayer(l)) want ? g.addLayer(l) : g.removeLayer(l); }));
+  zoning.setStyle(zoning.options.style);
+  [zoning, councilShade].forEach(l=>{ if(map.hasLayer(l)) l.bringToBack(); }); denverFill.bringToBack();
+  zRows = Object.entries(ZPUDS).filter(([z,puds])=>[...puds].some(p=>inSearch(z,p))).map(([z])=>{
+    const a = AREAS.filter(o=>o.z.zone===z && inSearch(z, o.p.pud)), sum = v => a.filter(v).reduce((s,o)=>s+o.p.acres,0);
+    return {zone:z, name:ruleOf({zone:z})[2]||'Zone district', cand:sum(o=>o.status!=='Possible'), poss:sum(o=>o.status==='Possible')}; });
+  aRows = AREAS.filter(o=>keep(o.p)).map(o=>({o, zone:o.z.zone+(o.z.pud?' '+o.z.pud:''), name:ruleOf(o.z)[2], status:o.status, acres:o.p.acres,
+    dist:o.p.council_district, mi:o.p.mi_to_nearest_existing_sap}));
+  drawZones(); drawAreas(); drawChip();
+}
+function drawZones(){
+  zRows.sort((a,b)=>sorter(zSort)(a,b) || (b.poss-a.poss) || a.zone.localeCompare(b.zone, undefined, {numeric:true}));
+  el('ztable').innerHTML = thead([['zone','Zone'],['cand','Cand.'],['poss','Poss.']], zSort) + zRows.map(r=>
+    `<tr class="r ${FILT.zone===r.zone?'on':''}" tabindex="0" data-z="${esc(r.zone)}"><td><b>${esc(r.zone)}</b><span>${esc(r.name)}</span></td><td>${AC(r.cand)}</td><td>${AC(r.poss)}</td></tr>`).join('');
+  const shown = FILT.zone ? zRows.filter(r=>r.zone===FILT.zone) : zRows, sum = k => shown.reduce((s,r)=>s+r[k],0);
+  el('zsum').innerHTML = `<b>${shown.length}</b> zone${shown.length===1?'':'s'} · <b>${sum('cand') ? AC(sum('cand')) : 0}</b> candidate ac · <b>${sum('poss') ? AC(sum('poss')) : 0}</b> possible ac`;
+  el('zclear').style.visibility = filtOn() ? 'visible' : 'hidden';
+  el('aopen').style.display = aRows.length ? '' : 'none';
+  el('aopen').textContent = document.body.classList.contains('areas-open') ? 'Close table of areas' : `Open table of ${filtOn()?'matching':'all'} areas (${fmt(aRows.length)})`;
+  el('zmsg').innerHTML = !zRows.length ? '<div class="zmsg">No zoning matches. Try a code like <b>I-MX</b> or a word like <b>downtown</b>.</div>'
+    : !aRows.length ? `<div class="zmsg">No candidate or possible areas in ${shown.length===1?'this zone':'these zones'}. ${map.hasLayer(zoning) ? 'The zoning layer shows where they are.' : '<button class="lnk" id="zshow">Show them on the zoning layer</button>'}</div>` : '';
+  if(el('zshow')) el('zshow').onclick = ()=>{ setLayer('zoning', true); zoomTo(); drawZones(); };
+}
+const COLOR = {'Candidate':'#10b981','Candidate, industrial':'#38bdf8','Possible':'#fbbf24'};
+function drawAreas(){
+  if(!document.body.classList.contains('areas-open')) return;
+  aRows.sort((a,b)=>sorter(aSort)(a,b) || b.acres-a.acres);
+  el('acount').innerHTML = `<b>${fmt(aRows.length)}</b> ${filtOn()?'matching ':''}areas · click a row to zoom to it`;
+  el('atable').innerHTML = thead([['zone','Zone'],['name','Type of zoning'],['status','Status'],['acres','Acres','num'],['dist','Council district','num'],['mi','Miles to nearest program','num']], aSort) +
+    aRows.map((r,i)=>`<tr class="r" tabindex="0" data-i="${i}"><td><b>${esc(r.zone)}</b></td><td>${esc(r.name)}</td><td><i class="sw" style="background:${COLOR[r.status]}"></i>${r.status}</td>
+      <td class="num">${r.acres<10 ? r.acres.toFixed(2) : fmt(r.acres)}</td><td class="num">${r.dist ?? '—'}</td><td class="num">${r.mi==null ? '—' : (+r.mi).toFixed(2)}</td></tr>`).join('');
+}
+// a reminder on the map itself, so a filtered map isn't mistaken for the full result
+const chip = L.control({position:'topleft'}); chip.onAdd = ()=>{ const d = L.DomUtil.create('div','zchip'); L.DomEvent.disableClickPropagation(d); return d; };
+function drawChip(){
+  if(!filtOn()){ chip.remove(); return; }
+  if(!chip._map) chip.addTo(map);
+  const d = chip.getContainer(), t = [FILT.type, FILT.q && `“${FILT.q}”`, FILT.zone].filter(Boolean).join(' · ');
+  d.innerHTML = `Showing only zoning: ${esc(t)}<button>Clear</button>`; d.querySelector('button').onclick = clearFilter;
+}
+function clearFilter(){ FILT.q=''; FILT.type=''; FILT.zone=null; el('zq').value=''; el('zt').value=''; applyFilter(); }
+function zoomTo(){ const b = L.latLngBounds([]);
+  FGROUPS.slice(0,3).forEach(({g})=>{ if(g.getLayers().length) b.extend(g.getBounds()); });
+  if(!b.isValid() && zoning.getLayers().length) b.extend(zoning.getBounds());
+  if(b.isValid()) map.fitBounds(b, {padding:[30,30], maxZoom:16}); }
+function setAreas(open){ document.body.classList.toggle('areas-open', open); map.invalidateSize();
+  if(open && window.innerWidth<=820) setPanel(false); drawAreas(); drawZones(); }
+let zTmr; el('zq').addEventListener('input', ()=>{ clearTimeout(zTmr); zTmr = setTimeout(()=>{ FILT.q = el('zq').value.trim(); FILT.zone=null; applyFilter(); }, 150); });
+el('zq').addEventListener('keydown', e=>{ if(e.key==='Escape'){ clearTimeout(zTmr); clearFilter(); } else if(e.key==='Enter'){ clearTimeout(zTmr); FILT.q = el('zq').value.trim(); applyFilter(); if(filtOn()) zoomTo(); } });
+el('zt').onchange = ()=>{ FILT.type = el('zt').value; FILT.zone=null; applyFilter(); };
+el('zclear').onclick = clearFilter;
+el('aopen').onclick = ()=>setAreas(!document.body.classList.contains('areas-open'));
+el('aclose').onclick = ()=>setAreas(false);
+function tableClicks(table, sort, redraw, onRow){
+  const go = e=>{ const th = e.target.closest('th'), tr = e.target.closest('tr.r');
+    if(th){ const k = th.dataset.k; sort[1] = k===sort[0] ? -sort[1] : (['cand','poss','acres'].includes(k) ? -1 : 1); sort[0] = k; redraw(); }
+    else if(tr) onRow(tr); };
+  table.addEventListener('click', go);
+  table.addEventListener('keydown', e=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); go(e); } });
+}
+tableClicks(el('ztable'), zSort, drawZones, tr=>{ const z = tr.dataset.z, top = el('zbox').scrollTop;
+  FILT.zone = FILT.zone===z ? null : z; applyFilter(); el('zbox').scrollTop = top; if(FILT.zone) zoomTo(); });
+tableClicks(el('atable'), aSort, drawAreas, tr=>{ const {o} = aRows[+tr.dataset.i];
+  setLayer(o.status==='Possible' ? 'rev' : o.p.industrial ? 'ind' : 'elig', true);
+  const c = turf.pointOnFeature(o.f).geometry.coordinates, ll = L.latLng(c[1], c[0]);
+  map.fitBounds(L.geoJSON(o.f).getBounds(), {padding:[40,40], maxZoom:17, animate:false});
+  pop.setLatLng(ll).setContent(landCard(o.f)).openOn(map); });
+applyFilter();
+
+// deep link: #check=lat,lng  or  #district=N  or  #zoning=C-MX
 (function(){ const h=decodeURIComponent(location.hash.slice(1)); let m;
   if((m=h.match(/^check=(-?[\d.]+),(-?[\d.]+)/))){ map.setView([+m[1],+m[2]],16); check(+m[1],+m[2]); }
   else if((m=h.match(/^district=(\d+)/))) selectDistrict(+m[1]);
+  else if((m=h.match(/^zoning=(.+)/))){ el('zq').value = FILT.q = m[1]; applyFilter(); }
 })();
 function setPanel(open){   // hoisted: safe to call from the deep-link handler above
   const side = document.getElementById('side'), btn = document.getElementById('toggleSide');

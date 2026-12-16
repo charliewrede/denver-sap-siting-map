@@ -76,6 +76,21 @@ try {
       T(/medical office or clinic/i.test(body) && /source/i.test(body) && (await evaluate("([...document.querySelectorAll('.leaflet-popup.hpop .zi p')].pop()?.innerText||'').length")) > 20, `popup for ${k} describes the zoning, the rule and its source: ${body.replace(/\s+/g,' ').slice(0,260)}`);
     }
   }
+  // zoning filter with a real keyboard and mouse: type a code, click the first zone, then clear
+  const clickEl = async sel => { const [x, y] = await evaluate(`(()=>{const e=document.querySelector('${sel}'); e.scrollIntoView({block:'center'}); const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2];})()`);
+    for (const type of ['mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 }); await sleep(400); };
+  const total = await evaluate('AREAS.length');
+  await clickEl('#zq'); await send('Input.insertText', { text: 'main street' }); await sleep(600);
+  const n = await evaluate('[elig,ind,rev].reduce((s,g)=>s+g.getLayers().length,0)');
+  T(n > 0 && n < total && await evaluate("zRows.every(r=>/(^|-)MS-/.test(r.zone))"), `typing "main street" leaves ${n} of ${total} areas`);
+  await clickEl('#ztable tr.r');
+  T(await evaluate("!!FILT.zone && [elig,ind,rev].every(g=>g.getLayers().every(l=>l.feature.properties.zones===FILT.zone))"), `clicking a zone row shows only that zone: ${await evaluate('FILT.zone')}`);
+  await clickEl('#aopen');
+  T(await evaluate("document.querySelectorAll('#atable tr.r').length===aRows.length && aRows.length>0"), 'the area table opens');
+  await clickEl('#atable tr.r');
+  T((await evaluate("document.querySelector('.leaflet-popup.hpop .zi i')?.textContent||''")) === await evaluate('FILT.zone'), 'clicking an area row opens its pop-up');
+  await clickEl('.zchip button');
+  T(await evaluate("[elig,ind,rev].reduce((s,g)=>s+g.getLayers().length,0)") === total, 'Clear on the map brings every area back');
   T(errors.length === 0, `no JS exceptions ${errors.join(' | ')}`);
 } catch (e) { console.log('FAIL harness: ' + e.stack); fails++; }
 finally { try { ws?.close(); } catch {} chrome.kill(); }

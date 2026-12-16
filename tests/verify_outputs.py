@@ -130,6 +130,7 @@ def main(offline):
     missing = set(zoning.ZONE_DISTRICT.dropna()) - set(table.zone_district)
     check(not missing, f"every zone district has a medical-office rule and citation {missing or ''}")
     check((table.citation != "").all(), f"all {len(table)} zoning rules carry a citation")
+    check((table.zone_type != "").all(), f"every zone district has a type for the map filter ({table.zone_type.nunique()} types)")
     check((table.zone_description.str.len() > 10).all() and (table.zone_name != "").all(),
           f"all {len(table)} zone districts have a plain-language name and description")
     for name in ("eligible_areas", "eligible_needs_zoning_review"):

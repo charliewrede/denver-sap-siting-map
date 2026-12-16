@@ -228,8 +228,8 @@ def build_web_map(out_path, denver, council, zoning, excl, elig, rev, sites, cam
                                       "grades", "level"]),
         "homes": to_geojson(homes_d, ["name", "address"]),
         "saps": to_geojson(saps, sap_props),
-        # per-district rule behind the zoning layer: [note, citation, plain name, plain description]
-        "zrules": {r.zone_district: [r.note, r.citation, r.zone_name, r.zone_description] for r in pd.read_csv(
+        # per-district rule behind the zoning layer: [note, citation, plain name, plain description, type]
+        "zrules": {r.zone_district: [r.note, r.citation, r.zone_name, r.zone_description, r.zone_type] for r in pd.read_csv(
             Path(__file__).resolve().parent / "zoning_medical_use.csv", keep_default_na=False).itertuples()},
         "stats": stats,
     }

@@ -199,6 +199,10 @@ For all 184 zone districts in the city, `zoning_medical_use.csv` records the use
 "Dental / Medical Office or Clinic" (§ 11.12.4.6.B.1) and its citation. Sources are the Denver
 Zoning Code (Articles 3-9) and, for land never rezoned in 2010, Former Chapter 59.
 
+The `zone_type` column sorts the districts into 12 plain-language types (such as Main street or
+Industrial mixed use) for the map's zoning filter. These are this project's own groupings, not
+official categories, and they do not affect which land counts as candidate or possible.
+
 | Tier | Rule | Acres in Denver |
 |---|---|---:|
 | **Permitted** | Allowed with a standard zoning permit (or by right in Former Chapter 59), and no waiver or condition on record | 17,495 |

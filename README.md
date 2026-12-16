@@ -67,6 +67,7 @@ marks it "possible."
 
 - **Click pop-ups on everything** (hover highlights): candidate and possible areas are split by zone district, and each piece opens with a plain-language description of its zoning, then its size, the rule for a medical office, council district and distance to the nearest existing program. Off-limits land names the school or childcare center that blocks it and the distance in feet. Unshaded land describes its zoning too. Every school, childcare center and program dot shows its details.
 - **Address check:** search an address (Esri geocoder) for a result card with the verdict, nearest school or center, distance, zone district and council district, plus a 1,000 ft circle and a measured line on the map.
+- **Find land by zoning:** search a zone code or name (`C-MX`, `main street`, `PUD 168`) or pick one of 12 zoning types. The candidate, possible and medical office zoning layers show only the matches, with acres per zone and a sortable table of the individual areas (click a row to zoom to it). `#zoning=C-MX` in the link opens the map already filtered.
 - **Layer panel with built-in definitions:** every layer has an ⓘ explaining *what it is* and *why it matters*.
 - **City Council district table:** sortable, with click-to-zoom.
 - **Three basemaps** (light, streets, satellite). Everything outside Denver is dimmed.

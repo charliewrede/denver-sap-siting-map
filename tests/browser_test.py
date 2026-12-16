@@ -27,6 +27,7 @@ from pathlib import Path
 
 import geopandas as gpd
 import numpy as np
+import pandas as pd
 from shapely import make_valid
 from shapely.geometry import Point
 
@@ -126,6 +127,35 @@ setTimeout(async()=>{ try{
   map.closePopup(); checkLayer.clearLayers(); const before=document.querySelector('#result').innerHTML;
   map.fire('click', {latlng:L.latLng(K.elig[0],K.elig[1])}); await wait(100);
   T(checkLayer.getLayers().length===0 && document.querySelector('#result').innerHTML===before, 'map click no longer runs a location check');
+  // zoning filter: every type must show exactly the areas and acres in the exported data
+  const FT=__FILTER__, near=(a,b)=>Math.abs(a-b)<0.02; let fBad=[];
+  const shown=()=>[elig,ind,rev].map(g=>g.getLayers().reduce((s,l)=>s+l.feature.properties.acres,0));
+  const num=g=>g.getLayers().length, full=[elig,ind,rev,zoning].map(num), setF=(q,t,z)=>{ FILT.q=q; FILT.type=t||''; FILT.zone=z||null; applyFilter(); };
+  for(const t in FT.types){ setF('',t); const [a,b,c]=shown(), w=FT.types[t];
+    if(!near(a+b,w[0])||!near(c,w[1])||num(elig)+num(ind)+num(rev)!==w[2]) fBad.push(`${t}: ${a+b},${c} want ${w}`); }
+  T(!fBad.length && document.querySelectorAll('#zt option').length===FT.n_types+1, `zoning filter: ${Object.keys(FT.types).length} types match the exported data ${fBad.join(' | ')}`);
+  const zonesFor=q=>{ setF(q); return zRows.map(r=>r.zone).sort().join(' '); };
+  T(zonesFor('I-MX')==='I-MX-12 I-MX-3 I-MX-5 I-MX-8', `search I-MX: ${zonesFor('I-MX')}`);
+  T(zonesFor('cmx3')==='C-MX-3', `search cmx3: ${zonesFor('cmx3')}`);
+  T(!/30/.test(zonesFor('mixed use 3')) && /C-MX-3/.test(zonesFor('mixed use 3')), 'search "mixed use 3" does not return 30-story zones');
+  T(zonesFor('hotels').length>0 && useDesc, `search falls back to descriptions: hotels -> ${zonesFor('hotels')}`);
+  const pudN=D.review.features.find(f=>f.properties.pud).properties.pud; setF('PUD '+pudN);
+  T(num(rev)>0 && rev.getLayers().every(l=>l.feature.properties.pud===pudN), `search one PUD by number: ${num(rev)} area(s)`);
+  setF('zzqq'); T(/No zoning matches/.test(zmsg.textContent) && num(rev)===0, 'no match shows a message');
+  setF('single unit'); T(!!document.getElementById('zshow') && zRows.length>0, 'zones with no candidate land say so');
+  document.getElementById('zshow').click(); T(map.hasLayer(zoning) && num(zoning)>0 && num(zoning)<full[3], `and can be shown on the zoning layer (${num(zoning)} polygons)`);
+  setLayer('zoning', false); setF('zzqq');
+  siteGroups.forEach(g=>map.removeLayer(g));
+  const hid=await hov(L.latLng(K.elig[0],K.elig[1])); T(hid.startsWith('Candidate area'), `clicking filtered-out land still tells the truth: ${hid}`);
+  siteGroups.forEach(g=>g.addTo(map));
+  const n1=document.querySelector('#result').innerHTML; check(K.elig[0],K.elig[1]); T(document.querySelector('#result .verdict').textContent.startsWith('Candidate'), 'address check ignores the filter');
+  setF('','Main street'); setAreas(true);
+  T(document.querySelectorAll('#atable tr.r').length===aRows.length && aRows.length===FT.types['Main street'][2], `area table lists ${aRows.length} Main street areas`);
+  document.querySelector('#atable th[data-k=acres]').click(); T(aRows[0].acres<=aRows[aRows.length-1].acres, 'area table sorts');
+  setLayer('elig',false); document.querySelector('#atable th[data-k=status]').click(); document.querySelector('#atable tr.r').click(); await wait(200);
+  T(map.hasLayer(elig) && popHead().startsWith('Candidate area'), `area row opens its pop-up: ${popHead()}`);
+  setAreas(false); clearFilter(); map.closePopup();
+  T([elig,ind,rev,zoning].map(num).join()===full.join() && !document.querySelector('.zchip'), 'clearing the filter restores every area');
   let bad=[], thrown=0;
   for(const [la,lo,want] of S){ try{ check(la,lo); const v=document.querySelector('#result .verdict').textContent;
       if(!v.startsWith(want)) bad.push(`${la},${lo} want ${want} got ${v.slice(0,30)}`);} catch(e){ thrown++; bad.push('THROW '+e.message); } }
@@ -138,6 +168,16 @@ setTimeout(async()=>{ try{
 """
 
 
+def filter_truth():
+    """Acres and area counts per zoning type, straight from the exported files."""
+    use = pd.read_csv(DATA / "zoning_medical_use.csv", keep_default_na=False).set_index("zone_district").zone_type
+    el, rv = (gpd.read_file(DATA / f"{f}.geojson") for f in ("eligible_areas", "eligible_needs_zoning_review"))
+    el["t"], rv["t"] = el.zones.map(use), rv.zones.map(use)
+    return {"n_types": int(use.nunique()),
+            "types": {t: [round(float(el[el.t == t].acres.sum()), 3), round(float(rv[rv.t == t].acres.sum()), 3),
+                          int((el.t == t).sum() + (rv.t == t).sum())] for t in sorted(use.unique())}}
+
+
 def main():
     if not CHROME:
         print("Google Chrome not found; set CHROME=/path/to/chrome")
@@ -146,7 +186,7 @@ def main():
     print("stress-point classes:", dict(Counter(v for *_, v in stress)))
     html = SITE.read_text(encoding="utf-8")
     inj = (HARNESS.replace("__KNOWN__", json.dumps(known)).replace("__EXP__", json.dumps(VERDICT))
-           .replace("__STRESS__", json.dumps(stress)))
+           .replace("__STRESS__", json.dumps(stress)).replace("__FILTER__", json.dumps(filter_truth())))
     tmp = Path(tempfile.mkdtemp(prefix="sap_test_"))
     page = tmp / "test.html"
     page.write_text(html.replace("</body>", inj + "</body>"), encoding="utf-8")
